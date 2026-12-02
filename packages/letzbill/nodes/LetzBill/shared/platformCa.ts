@@ -31,19 +31,42 @@ export type PlatformCaReading =
 	| { status: 'none' }
 	| { status: 'ok'; pem: string }
 	| { status: 'privateKey' }
-	| { status: 'notCertificate' };
+	| { status: 'notCertificate' }
+	| { status: 'tooLarge' };
+
+/**
+ * Bounds on the field, checked before any regular expression runs on it. A CA chain is a root
+ * and a few intermediates; one CA certificate in PEM is about 1 to 3 KB (RSA 4096 with the usual
+ * extensions is about 2 KB), so 8 blocks and 64 KB leave room for large certificates while the
+ * work per request stays small on n8n's event loop.
+ */
+export const MAX_PLATFORM_CA_LENGTH = 65536;
+export const MAX_PLATFORM_CA_BLOCKS = 8;
 
 const BLOCK = /-----BEGIN ([A-Z0-9 ]+)-----([\s\S]*?)-----END \1-----/g;
+
+/** Counts '-----BEGIN ' up to limit + 1, in one linear scan. */
+function countBlocks(text: string, limit: number): number {
+	let count = 0;
+	for (let at = text.indexOf('-----BEGIN '); at !== -1 && count <= limit; at = text.indexOf('-----BEGIN ', at + 11)) {
+		count++;
+	}
+	return count;
+}
 
 /**
  * Reads the credential's CA field: empty, one or more PEM certificates, or something to refuse.
  * Whitespace inside a block may be spaces or a literal \n (a PEM pasted on one line); each
  * certificate is re-wrapped and must parse as X.509. A block of any other type is refused, and
- * so is anything that holds a private key, which is never echoed.
+ * so is anything that holds a private key, which is never echoed. A field over the bounds above
+ * is refused before it is parsed.
  */
 export function readPlatformCa(value: unknown): PlatformCaReading {
-	const text = typeof value === 'string' ? value.trim() : '';
+	if (typeof value !== 'string') return { status: 'none' };
+	if (value.length > MAX_PLATFORM_CA_LENGTH) return { status: 'tooLarge' };
+	const text = value.trim();
 	if (text === '') return { status: 'none' };
+	if (countBlocks(text, MAX_PLATFORM_CA_BLOCKS) > MAX_PLATFORM_CA_BLOCKS) return { status: 'tooLarge' };
 	if (/PRIVATE KEY/i.test(text)) return { status: 'privateKey' };
 	const certificates: string[] = [];
 	for (const [, label, body] of text.matchAll(BLOCK)) {
@@ -64,13 +87,26 @@ export function readPlatformCa(value: unknown): PlatformCaReading {
 
 export type PlatformTrust = 'default' | 'declared';
 
+export interface DeclaredCaOptions {
+	agentOptions: { ca: string };
+	disableFollowRedirect: true;
+}
+
+/**
+ * What a request that trusts the declared CA carries. n8n re-applies a request's agent options,
+ * `ca` included, to every redirect hop, whatever its origin, so such a request follows none.
+ */
+export function declaredCaOptions(pem: string): DeclaredCaOptions {
+	return { agentOptions: { ca: pem }, disableFollowRedirect: true };
+}
+
 /**
  * Sends with n8n's default trust; only if that refuses the certificate chain, and a CA is
  * declared, sends once more trusting the declared CA alone. Any other outcome of the first
  * attempt, a success or another failure, is final.
  */
 export async function withPlatformTrust<T>(
-	send: (agentOptions?: { ca: string }) => Promise<T>,
+	send: (declared?: DeclaredCaOptions) => Promise<T>,
 	pem: string | undefined,
 ): Promise<{ value: T; trust: PlatformTrust }> {
 	let refused: unknown;
@@ -80,7 +116,7 @@ export async function withPlatformTrust<T>(
 		refused = error;
 	}
 	if (pem === undefined || !isUntrustedChain(refused)) throw refused;
-	return { value: await send({ ca: pem }), trust: 'declared' };
+	return { value: await send(declaredCaOptions(pem)), trust: 'declared' };
 }
 
 // The trust the check before a request settled on, for the request it precedes. n8n passes the
@@ -89,6 +125,11 @@ const settled = new WeakMap<object, PlatformTrust>();
 
 export function rememberTrust(credentials: ICredentialDataDecryptedObject, trust: PlatformTrust): void {
 	settled.set(credentials, trust);
+}
+
+/** Drops what an earlier check recorded, so a check that fails leaves nothing behind. */
+export function forgetTrust(credentials: ICredentialDataDecryptedObject): void {
+	settled.delete(credentials);
 }
 
 export function settledTrust(credentials: ICredentialDataDecryptedObject): PlatformTrust | undefined {
@@ -106,4 +147,31 @@ export function isPlatformRequest(baseUrl: unknown, request: IHttpRequestOptions
 	} catch {
 		return false;
 	}
+}
+
+/**
+ * The credential's authenticate: the key goes only to the origin of the credential's URL, and
+ * only while `checkField` is empty, the state in which n8n runs preAuthentication. With a CA in
+ * the field, it also needs the trust that preAuthentication's keyless check recorded for this
+ * very request; without one, the key and the CA are withheld. The CA joins only when the check
+ * needed it. With the field empty, this is the 0.1.1 behaviour.
+ */
+export function authenticatePlatformRequest(
+	credentials: ICredentialDataDecryptedObject,
+	requestOptions: IHttpRequestOptions,
+	checkField: string,
+): IHttpRequestOptions {
+	const onPlatform = isPlatformRequest(credentials.baseUrl, requestOptions);
+	const ca = readPlatformCa(credentials.platformCa);
+	const trust = settledTrust(credentials);
+	const verified = ca.status === 'none' || trust !== undefined;
+	requestOptions.headers ??= {};
+	requestOptions.headers.Authorization =
+		credentials[checkField] === '' && onPlatform && verified ? `Bearer ${String(credentials.apiKey)}` : '';
+	if (ca.status === 'ok' && onPlatform && trust === 'declared') {
+		const declared = declaredCaOptions(ca.pem);
+		requestOptions.agentOptions = { ...requestOptions.agentOptions, ...declared.agentOptions };
+		requestOptions.disableFollowRedirect = declared.disableFollowRedirect;
+	}
+	return requestOptions;
 }

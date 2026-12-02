@@ -11,7 +11,9 @@ All notable changes to `@altarys/n8n-nodes-letzcloud` are listed here. Each rele
 
 ### Changed
 
-- The credential adds the key, and **Platform CA**, only to requests for the address of the **LetzCloud URL**. Before, a request through this credential to another address, for example from n8n's HTTP Request node, got the key too.
+- The credential adds the key only to requests whose address it reads as the **LetzCloud URL**, and **Platform CA** only to those that need it. Before, it added the key to any request made with it.
+- n8n's **HTTP Request** node no longer gets the key from this credential at all, not even for the **LetzCloud URL** itself. That node passes its address as `uri`, which the credential doesn't read, so it treats every such request as going elsewhere. Use the **LetzCloud** and **LetzCloud Trigger** nodes instead. See [Troubleshooting](docs/troubleshooting.md#the-http-request-node-gets-no-key).
+- With **Platform CA** set, a request made with it follows no redirect, and the key is added only after the check without the key has run for that request.
 
 ### Compatibility
 

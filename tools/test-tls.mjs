@@ -116,9 +116,9 @@ export async function startServer({ cert, key, chain = [], answer = () => ({ sta
 	let handshakes = 0;
 	const server = https.createServer({ cert: [cert, ...chain].join(''), key }, (req, res) => {
 		received.push({ method: req.method, url: req.url, authorization: req.headers.authorization });
-		const { status, body } = answer(req);
+		const { status, body, headers = {} } = answer(req);
 		const text = JSON.stringify(body);
-		res.writeHead(status, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(text) });
+		res.writeHead(status, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(text), ...headers });
 		res.end(text);
 	});
 	server.on('secureConnection', () => {
@@ -143,36 +143,51 @@ export async function startServer({ cert, key, chain = [], answer = () => ({ sta
  * helpers.httpRequest as n8n 2.47.7 runs it, for what matters here: the target is
  * new URL(url, baseURL) (@n8n/backend-network http/axios/utils.ts buildTargetUrl), and each
  * request gets its own https.Agent built from the request's `agentOptions` (http/node-agents.ts
- * buildNodeAgents). A transport failure rejects with an error that carries Node's `code`, as
- * axios's AxiosError.from does. Statuses from 400 reject unless ignoreHttpStatusErrors is set.
+ * buildNodeAgents). Redirects are followed unless disableFollowRedirect is set, and each hop gets
+ * an agent from the same `agentOptions`, whatever its origin (http/axios/utils.ts
+ * getBeforeRedirectFn); the Authorization header is dropped on a hop to another origin. A
+ * transport failure rejects with an error that carries Node's `code`, as axios's
+ * AxiosError.from does. A status outside 2xx rejects unless ignoreHttpStatusErrors is set, as
+ * axios's default validateStatus does.
  */
 export async function httpRequest(options) {
-	const target = new URL(options.url ?? '', options.baseURL);
+	let target = new URL(options.url ?? '', options.baseURL);
+	const headers = { ...(options.headers ?? {}) };
+	for (let hop = 0; ; hop++) {
+		const answer = await send(target, headers, options);
+		const location = answer.headers.location;
+		if (answer.statusCode >= 300 && answer.statusCode < 400 && location && !options.disableFollowRedirect && hop < 5) {
+			const next = new URL(location, target);
+			if (next.origin !== target.origin) delete headers.Authorization;
+			target = next;
+			continue;
+		}
+		const ok = answer.statusCode >= 200 && answer.statusCode < 300;
+		if (!ok && !options.ignoreHttpStatusErrors) {
+			throw Object.assign(new Error(`Request failed with status code ${answer.statusCode}`), { response: { status: answer.statusCode } });
+		}
+		return options.returnFullResponse ? answer : answer.body;
+	}
+}
+
+async function send(target, headers, options) {
 	const agent = new https.Agent({ ...(options.agentOptions ?? {}), keepAlive: false });
 	try {
 		return await new Promise((resolve, reject) => {
-			const req = https.request(
-				target,
-				{ method: options.method ?? 'GET', headers: { ...(options.headers ?? {}) }, agent },
-				(res) => {
-					const chunks = [];
-					res.on('data', (c) => chunks.push(c));
-					res.on('end', () => {
-						const text = Buffer.concat(chunks).toString('utf8');
-						let body = text;
-						try {
-							body = JSON.parse(text);
-						} catch {
-							// a body that is not JSON stays text
-						}
-						if (res.statusCode >= 400 && !options.ignoreHttpStatusErrors) {
-							reject(Object.assign(new Error(`Request failed with status code ${res.statusCode}`), { response: { status: res.statusCode } }));
-							return;
-						}
-						resolve(options.returnFullResponse ? { statusCode: res.statusCode, headers: res.headers, body } : body);
-					});
-				},
-			);
+			const req = https.request(target, { method: options.method ?? 'GET', headers, agent }, (res) => {
+				const chunks = [];
+				res.on('data', (c) => chunks.push(c));
+				res.on('end', () => {
+					const text = Buffer.concat(chunks).toString('utf8');
+					let body = text;
+					try {
+						body = JSON.parse(text);
+					} catch {
+						// a body that is not JSON stays text
+					}
+					resolve({ statusCode: res.statusCode, headers: res.headers, body });
+				});
+			});
 			req.on('error', (error) => reject(Object.assign(new Error(error.message), { code: error.code, cause: error })));
 			if (options.body !== undefined) req.write(JSON.stringify(options.body));
 			req.end();

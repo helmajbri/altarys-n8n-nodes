@@ -44,6 +44,14 @@ The credential test shows the code of the refusal instead, such as `UNABLE_TO_VE
 
 **Fix:** check the **API URL**, and check that your n8n server can reach it, for example through your firewall.
 
+### The certificate authority field is too long
+
+`The Platform CA field is too long. It takes at most 8 certificates and 64 KB: paste only the CA certificates of the API URL. The API key was not sent.`
+
+**Cause:** **Platform CA** holds more than 8 certificates, or more than 64 KB of text. The credential refuses it before reading it. The key wasn't sent.
+
+**Fix:** keep only the CA certificates you were given for the API URL.
+
 ### The certificate authority field holds a private key
 
 `The Platform CA field holds a private key. Remove it: the field takes only the CA certificate of the API URL, which is public. The API key was not sent.`
@@ -75,6 +83,14 @@ The credential test shows the code of the refusal instead, such as `UNABLE_TO_VE
 **Cause:** the key lacks the permission this operation needs. When LetzBill names the permission, the message says which one, for example `invoice:write` (the **Write** mode for invoices).
 
 **Fix:** on the **API keys** page, open the key's actions, select **Edit permissions**, and turn on the mode the message names. Or use a key that has it. See [Choose the permissions](credentials.md#choose-the-permissions).
+
+### The HTTP Request node gets no key
+
+With the LetzBill credential, n8n's **HTTP Request** node sends its requests without the key, so LetzBill refuses them as unauthenticated.
+
+**Cause:** since version 0.2.0, the credential adds the key only to requests whose address it reads as the **API URL**. The HTTP Request node passes its address in a form the credential doesn't read (`uri`), so the credential treats each of its requests as going to another address, the **API URL** included.
+
+**Fix:** use the **LetzBill** and **LetzBill Trigger** nodes, which cover the operations of this package.
 
 ## Plan and account messages
 

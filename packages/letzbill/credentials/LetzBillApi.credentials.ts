@@ -10,11 +10,11 @@ import type {
 } from 'n8n-workflow';
 
 import {
-	isPlatformRequest,
+	authenticatePlatformRequest,
+	forgetTrust,
 	isUntrustedChain,
 	readPlatformCa,
 	rememberTrust,
-	settledTrust,
 	withPlatformTrust,
 } from '../nodes/LetzBill/shared/platformCa';
 
@@ -84,7 +84,13 @@ export class LetzBillApi implements ICredentialType {
 				"The LetzBill API URL must start with 'https://'. The API key was not sent: over plain 'http://' it could be read and reused. Use the 'https://' address of the LetzBill API.",
 			);
 		}
+		forgetTrust(credentials);
 		const ca = readPlatformCa(credentials.platformCa);
+		if (ca.status === 'tooLarge') {
+			throw new Error(
+				'The Platform CA field is too long. It takes at most 8 certificates and 64 KB: paste only the CA certificates of the API URL. The API key was not sent.',
+			);
+		}
 		if (ca.status === 'privateKey') {
 			throw new Error(
 				'The Platform CA field holds a private key. Remove it: the field takes only the CA certificate of the API URL, which is public. The API key was not sent.',
@@ -99,14 +105,14 @@ export class LetzBillApi implements ICredentialType {
 		const baseUrl = String(credentials.baseUrl).trim().replace(/\/+$/, '');
 		try {
 			const answer = await withPlatformTrust(
-				async (agentOptions) =>
+				async (declared) =>
 					await this.helpers.httpRequest({
 						method: 'GET',
 						url: `${baseUrl}/`,
 						returnFullResponse: true,
 						ignoreHttpStatusErrors: true,
 						disableFollowRedirect: true,
-						...(agentOptions && { agentOptions }),
+						...declared,
 					}),
 				ca.pem,
 			);
@@ -125,19 +131,10 @@ export class LetzBillApi implements ICredentialType {
 	// The key is added only while 'httpsCheck' is empty, which is exactly when n8n runs
 	// preAuthentication above, and only to a request for the origin of the API URL. A value set
 	// in the stored credential (it is never shown in the form) would skip that check, so it also
-	// withholds the key: the request goes out without it. The Platform CA joins only a request for
-	// that origin, and not when the check above found the certificate publicly trusted.
-	authenticate: IAuthenticate = async (credentials, requestOptions) => {
-		const onPlatform = isPlatformRequest(credentials.baseUrl, requestOptions);
-		requestOptions.headers ??= {};
-		requestOptions.headers.Authorization =
-			credentials.httpsCheck === '' && onPlatform ? `Bearer ${String(credentials.apiKey)}` : '';
-		const ca = readPlatformCa(credentials.platformCa);
-		if (ca.status === 'ok' && onPlatform && settledTrust(credentials) !== 'default') {
-			requestOptions.agentOptions = { ...requestOptions.agentOptions, ca: ca.pem };
-		}
-		return requestOptions;
-	};
+	// withholds the key: the request goes out without it. With a Platform CA, the key also needs
+	// the result of the check above, and the CA joins only when that check needed it.
+	authenticate: IAuthenticate = async (credentials, requestOptions) =>
+		authenticatePlatformRequest(credentials, requestOptions, 'httpsCheck');
 
 	// Reads the webhook event catalogue: read-only and the same for every organization. It needs
 	// the webhook:read permission; a key without it fails this test but can still be saved.

@@ -11,7 +11,13 @@ import { httpRequest, makeCa, makePrivateKeyPem, startServer } from '../../../to
 
 const require = createRequire(import.meta.url);
 const { LetzCloudApi, DISCOVERY_PATH } = require('../dist/credentials/LetzCloudApi.credentials.js');
-const { readPlatformCa, isUntrustedChain, UNTRUSTED_CHAIN_CODES } = require('../dist/nodes/LetzCloud/shared/platformCa.js');
+const {
+	readPlatformCa,
+	isUntrustedChain,
+	UNTRUSTED_CHAIN_CODES,
+	MAX_PLATFORM_CA_LENGTH,
+	MAX_PLATFORM_CA_BLOCKS,
+} = require('../dist/nodes/LetzCloud/shared/platformCa.js');
 
 const credential = new LetzCloudApi();
 const KEY = 'bff_sa_platform_ca_test';
@@ -143,6 +149,8 @@ test('private CA, the right Platform CA: discovery without the key, then the req
 	assert.equal(discovery[0].agentOptions, undefined);
 	assert.equal(discovery[1].agentOptions.ca, readPlatformCa(providerCa.cert).pem);
 	assert.equal(request.agentOptions.ca, readPlatformCa(providerCa.cert).pem);
+	assert.equal(discovery[1].disableFollowRedirect, true, 'a request that trusts the declared CA follows no redirect');
+	assert.equal(request.disableFollowRedirect, true);
 	assert.deepEqual(server.received, [
 		{ method: 'GET', url: DISCOVERY_PATH, authorization: undefined },
 		{ method: 'GET', url: '/api/v1/vms', authorization: `Bearer ${KEY}` },
@@ -252,12 +260,101 @@ test('neither the key nor the Platform CA joins a request for another origin', a
 		assert.equal(request.headers.Authorization, '', JSON.stringify(options));
 		assert.equal(request.agentOptions, undefined, JSON.stringify(options));
 	}
-	const own = await credential.authenticate(creds('https://cloud.example.com/', providerCa.cert), { baseURL: 'https://cloud.example.com/', url: '/api/v1/vms' });
-	assert.equal(own.headers.Authorization, `Bearer ${KEY}`);
-	assert.ok(own.agentOptions.ca, 'no check ran for this request, so the declared CA is the trust');
+});
+
+test('with a Platform CA and no keyless check for this request, the key and the CA are withheld', async () => {
+	const own = { baseURL: 'https://cloud.example.com/', url: '/api/v1/vms' };
+	const declared = await credential.authenticate(creds('https://cloud.example.com/', providerCa.cert), { ...own });
+	assert.equal(declared.headers.Authorization, '');
+	assert.equal(declared.agentOptions, undefined);
+	const broken = await credential.authenticate(creds('https://cloud.example.com/', 'not a CA'), { ...own });
+	assert.equal(broken.headers.Authorization, '');
+	const empty = await credential.authenticate(creds('https://cloud.example.com/'), { ...own });
+	assert.equal(empty.headers.Authorization, `Bearer ${KEY}`, 'without a Platform CA, as in 0.1.1');
+	// A check that fails leaves no result behind for a later request on the same credentials.
+	const credentials = creds('https://cloud.example.com/', providerCa.cert);
+	await credential.preAuthentication.call({ helpers: { httpRequest: async () => ({ appliance_public_key: 'k', fingerprint: 'f' }) } }, credentials);
+	assert.equal((await credential.authenticate(credentials, { ...own })).headers.Authorization, `Bearer ${KEY}`);
+	await assert.rejects(
+		credential.preAuthentication.call({ helpers: { httpRequest: async () => Promise.reject(Object.assign(new Error('x'), { code: 'ECONNREFUSED' })) } }, credentials),
+	);
+	assert.equal((await credential.authenticate(credentials, { ...own })).headers.Authorization, '');
 });
 
 test('a set address check withholds the key, as before', async () => {
 	const request = await credential.authenticate({ ...creds('https://cloud.example.com'), applianceCheck: 'x' }, { baseURL: 'https://cloud.example.com', url: '/api/v1/vms' });
 	assert.equal(request.headers.Authorization, '');
+});
+
+test('the field is bounded before it is parsed: 64 KB and 8 certificates', async () => {
+	assert.equal(MAX_PLATFORM_CA_LENGTH, 65536);
+	assert.equal(MAX_PLATFORM_CA_BLOCKS, 8);
+	const eight = Array.from({ length: 8 }, (_, i) => makeCa(`CA ${i}`).cert).join('');
+	assert.equal(readPlatformCa(eight).status, 'ok');
+	assert.deepEqual(readPlatformCa(`${eight}${providerCa.cert}`), { status: 'tooLarge' });
+	assert.deepEqual(readPlatformCa(`${providerCa.cert}${' '.repeat(MAX_PLATFORM_CA_LENGTH)}`), { status: 'tooLarge' });
+	const { discovery, authenticated } = n8n();
+	await assert.rejects(authenticated(creds('https://cloud.example.com', `${eight}${providerCa.cert}`), vms('https://cloud.example.com')), (e) => {
+		assert.equal(
+			e.message,
+			"The Platform CA field is too long. It takes at most 8 certificates and 64 KB: paste only your cloud provider's CA certificates. The API key was not sent.",
+		);
+		return true;
+	});
+	assert.equal(discovery.length, 0);
+});
+
+test('a pathological field is refused fast', () => {
+	// Headers without an end make a lazy, back-referencing block pattern rescan the rest of the
+	// text from each one; the bounds refuse these before any pattern runs.
+	const begin = '-----BEGIN ';
+	const inputs = [
+		`${begin}X-----\n`.repeat(6000),
+		`${begin}X-----\n`.repeat(9) + 'A'.repeat(60000),
+		'A'.repeat(10_000_000),
+	];
+	for (const input of inputs) {
+		const started = performance.now();
+		for (let i = 0; i < 20; i++) assert.deepEqual(readPlatformCa(input), { status: 'tooLarge' });
+		assert.ok(performance.now() - started < 2000, `${input.length} characters took ${performance.now() - started} ms`);
+	}
+	// Within the bounds the worst case stays small too: 8 open headers and 64 KB of text.
+	const inside = `${begin}X-----\n`.repeat(8) + 'A'.repeat(MAX_PLATFORM_CA_LENGTH - 200);
+	const started = performance.now();
+	for (let i = 0; i < 20; i++) assert.deepEqual(readPlatformCa(inside), { status: 'notCertificate' });
+	assert.ok(performance.now() - started < 2000, `${performance.now() - started} ms`);
+});
+
+test('a request that trusts the Platform CA follows no redirect to another origin', async (t) => {
+	// Both servers have certificates from the declared CA; only the second origin is elsewhere.
+	const elsewhere = await startServer({ ...providerCa.issueServer(), answer: letzcloud });
+	t.after(elsewhere.close);
+	const redirect = (req) =>
+		req.url === DISCOVERY_PATH || req.url === '/api/v1/vms'
+			? { status: 302, body: {}, headers: { location: `${elsewhere.url('127.0.0.1')}${req.url}` } }
+			: letzcloud(req);
+	const platform = await startServer({ ...providerCa.issueServer(), answer: redirect });
+	t.after(platform.close);
+	const { authenticated } = n8n();
+	await assert.rejects(authenticated(creds(platform.url(), providerCa.cert), vms(platform.url())), /No LetzCloud server answered/);
+	assert.equal(platform.received.length, 1, 'the discovery read on the declared CA');
+	assert.deepEqual(elsewhere.received, []);
+	// The keyed request too: the discovery answers, the instance list redirects.
+	const listOnly = await startServer({ ...providerCa.issueServer(), answer: (req) => (req.url === DISCOVERY_PATH ? letzcloud(req) : redirect(req)) });
+	t.after(listOnly.close);
+	await assert.rejects(authenticated(creds(listOnly.url(), providerCa.cert), vms(listOnly.url())), /status code 302/);
+	assert.deepEqual(elsewhere.received, []);
+	// Control: the same request with the CA but redirects allowed reaches the other origin.
+	await httpRequest({ url: `${platform.url()}${DISCOVERY_PATH}`, agentOptions: { ca: providerCa.cert } });
+	assert.equal(elsewhere.received.length, 1);
+});
+
+test('a certificate from the Platform CA for another name is refused and not retried', async (t) => {
+	const server = await startServer({ ...providerCa.issueServer({ hosts: ['other.example.com'], ips: [] }), answer: letzcloud });
+	t.after(server.close);
+	const { discovery, authenticated } = n8n();
+	await assert.rejects(authenticated(creds(server.url(), providerCa.cert), vms(server.url())), /No LetzCloud server answered/);
+	assert.equal(discovery.length, 2, 'default trust, then the Platform CA, then nothing more');
+	assert.ok(discovery[1].agentOptions.ca);
+	assert.deepEqual(server.received, []);
 });

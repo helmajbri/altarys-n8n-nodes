@@ -62,7 +62,7 @@ The credential refuses an **API URL** that starts with `http://`, before anythin
 The LetzBill API can be served with a certificate from a private certificate authority (CA) instead of a publicly trusted one. n8n can't verify such an address and doesn't connect to it. Your LetzBill account contact then gives you the CA certificate, and you add it to the credential:
 
 1. Open the credential.
-2. In **Platform CA**, paste the CA certificate as text, from `-----BEGIN CERTIFICATE-----` to `-----END CERTIFICATE-----`. If you get more than one certificate, paste them one after the other.
+2. In **Platform CA**, paste the CA certificate as text, from `-----BEGIN CERTIFICATE-----` to `-----END CERTIFICATE-----`. If you get more than one certificate, paste them one after the other, up to 8 certificates and 64 KB in all.
 3. Save the credential. n8n tests it as described in [Add the credential in n8n](#add-the-credential-in-n8n).
 
 How the nodes use it:

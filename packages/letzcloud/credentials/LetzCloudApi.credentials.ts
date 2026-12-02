@@ -10,11 +10,11 @@ import type {
 } from 'n8n-workflow';
 
 import {
-	isPlatformRequest,
+	authenticatePlatformRequest,
+	forgetTrust,
 	isUntrustedChain,
 	readPlatformCa,
 	rememberTrust,
-	settledTrust,
 	withPlatformTrust,
 } from '../nodes/LetzCloud/shared/platformCa';
 
@@ -102,7 +102,13 @@ export class LetzCloudApi implements ICredentialType {
 				"The LetzCloud URL must start with 'https://'. The API key was not sent: over plain 'http://' it could be read and reused.",
 			);
 		}
+		forgetTrust(credentials);
 		const ca = readPlatformCa(credentials.platformCa);
+		if (ca.status === 'tooLarge') {
+			throw new Error(
+				"The Platform CA field is too long. It takes at most 8 certificates and 64 KB: paste only your cloud provider's CA certificates. The API key was not sent.",
+			);
+		}
 		if (ca.status === 'privateKey') {
 			throw new Error(
 				"The Platform CA field holds a private key. Remove it: the field takes only your cloud provider's CA certificate, which is public. The API key was not sent.",
@@ -117,13 +123,13 @@ export class LetzCloudApi implements ICredentialType {
 		let descriptor: unknown;
 		try {
 			const answer = await withPlatformTrust(
-				async (agentOptions) =>
+				async (declared) =>
 					await this.helpers.httpRequest({
 						method: 'GET',
 						url: `${baseUrl}${DISCOVERY_PATH}`,
 						headers: { Accept: 'application/json' },
 						json: true,
-						...(agentOptions && { agentOptions }),
+						...declared,
 					}),
 				pem,
 			);
@@ -155,19 +161,10 @@ export class LetzCloudApi implements ICredentialType {
 	// The key is added only while 'applianceCheck' is empty, which is exactly when n8n runs
 	// preAuthentication above, and only to a request for the origin of the LetzCloud URL. A value
 	// set in the stored credential (it is never shown in the form) would skip that check, so it
-	// also withholds the key: the request goes out without it. The Platform CA joins only a
-	// request for that origin, and not when the check above found the certificate publicly trusted.
-	authenticate: IAuthenticate = async (credentials, requestOptions) => {
-		const onPlatform = isPlatformRequest(credentials.baseUrl, requestOptions);
-		requestOptions.headers ??= {};
-		requestOptions.headers.Authorization =
-			credentials.applianceCheck === '' && onPlatform ? `Bearer ${String(credentials.apiKey)}` : '';
-		const ca = readPlatformCa(credentials.platformCa);
-		if (ca.status === 'ok' && onPlatform && settledTrust(credentials) !== 'default') {
-			requestOptions.agentOptions = { ...requestOptions.agentOptions, ca: ca.pem };
-		}
-		return requestOptions;
-	};
+	// also withholds the key: the request goes out without it. With a Platform CA, the key also
+	// needs the result of the check above, and the CA joins only when that check needed it.
+	authenticate: IAuthenticate = async (credentials, requestOptions) =>
+		authenticatePlatformRequest(credentials, requestOptions, 'applianceCheck');
 
 	// After the discovery check above, one read-only call with the key: the first instance of
 	// the organization or customer. It needs the vm:read permission, which provider and customer

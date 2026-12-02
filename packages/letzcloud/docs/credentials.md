@@ -83,7 +83,7 @@ Before any request, the credential refuses a **LetzCloud URL** that starts with 
 Some cloud providers serve their LetzCloud address with a certificate from their own certificate authority (CA) instead of a publicly trusted one. n8n can't verify such an address and doesn't connect to it. Your cloud provider then gives you its CA certificate, and you add it to the credential:
 
 1. Open the credential.
-2. In **Platform CA**, paste the CA certificate as text, from `-----BEGIN CERTIFICATE-----` to `-----END CERTIFICATE-----`. If your cloud provider gives you more than one certificate, paste them one after the other.
+2. In **Platform CA**, paste the CA certificate as text, from `-----BEGIN CERTIFICATE-----` to `-----END CERTIFICATE-----`. If your cloud provider gives you more than one certificate, paste them one after the other, up to 8 certificates and 64 KB in all.
 3. Save the credential. The test works as described in [Add the credential in n8n](#add-the-credential-in-n8n).
 
 How the nodes use it:

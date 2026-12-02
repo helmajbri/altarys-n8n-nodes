@@ -206,3 +206,52 @@ test('the trigger says what to do when the certificate is not trusted', async ()
 		return true;
 	});
 });
+
+test('the field is bounded before it is parsed, with its own message', async () => {
+	const nine = Array.from({ length: 9 }, (_, i) => makeCa(`CA ${i}`).cert).join('');
+	const { checks, authenticated } = n8n();
+	await assert.rejects(authenticated(creds('https://billing.example.com', nine), eventTypes('https://billing.example.com')), (e) => {
+		assert.equal(
+			e.message,
+			'The Platform CA field is too long. It takes at most 8 certificates and 64 KB: paste only the CA certificates of the API URL. The API key was not sent.',
+		);
+		return true;
+	});
+	assert.equal(checks.length, 0);
+	const started = performance.now();
+	assert.deepEqual(readPlatformCa('-----BEGIN X-----\n'.repeat(6000)), { status: 'tooLarge' });
+	assert.ok(performance.now() - started < 2000);
+});
+
+test('with a Platform CA and no keyless check for this request, the key and the CA are withheld', async () => {
+	const own = { baseURL: 'https://billing.example.com', url: '/api/v1/customers' };
+	const declared = await credential.authenticate(creds('https://billing.example.com', providerCa.cert), { ...own });
+	assert.equal(declared.headers.Authorization, '');
+	assert.equal(declared.agentOptions, undefined);
+	const empty = await credential.authenticate(creds('https://billing.example.com'), { ...own });
+	assert.equal(empty.headers.Authorization, `Bearer ${KEY}`, 'without a Platform CA, as in 0.1.1');
+});
+
+test('a keyed request that trusts the Platform CA follows no redirect to another origin', async (t) => {
+	const elsewhere = await startServer({ ...providerCa.issueServer(), answer: letzbill });
+	t.after(elsewhere.close);
+	const server = await startServer({
+		...providerCa.issueServer(),
+		answer: (req) => (req.url === '/' ? letzbill(req) : { status: 307, body: {}, headers: { location: `${elsewhere.url('127.0.0.1')}${req.url}` } }),
+	});
+	t.after(server.close);
+	const { authenticated } = n8n();
+	const { request, response } = await authenticated(creds(server.url(), providerCa.cert), { ...eventTypes(server.url()), ignoreHttpStatusErrors: true });
+	assert.equal(request.disableFollowRedirect, true);
+	assert.equal(response.statusCode, 307);
+	assert.deepEqual(elsewhere.received, []);
+});
+
+test('a certificate from the Platform CA for another name is refused and not retried', async (t) => {
+	const server = await startServer({ ...providerCa.issueServer({ hosts: ['other.example.com'], ips: [] }), answer: letzbill });
+	t.after(server.close);
+	const { checks, authenticated } = n8n();
+	await assert.rejects(authenticated(creds(server.url(), providerCa.cert), eventTypes(server.url())), /Nothing answered at/);
+	assert.equal(checks.length, 2);
+	assert.deepEqual(server.received, []);
+});

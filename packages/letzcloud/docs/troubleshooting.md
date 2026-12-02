@@ -40,6 +40,14 @@ Messages about one item end with `[Item <n>]`, the position of the item in the n
 
 **Fix:** ask your cloud provider for the current CA certificate of its LetzCloud address, and paste it into **Platform CA**.
 
+### The certificate authority field is too long
+
+`The Platform CA field is too long. It takes at most 8 certificates and 64 KB: paste only your cloud provider's CA certificates. The API key was not sent.`
+
+**Cause:** **Platform CA** holds more than 8 certificates, or more than 64 KB of text. The credential refuses it before reading it. The key wasn't sent.
+
+**Fix:** keep only the CA certificates your cloud provider gave you for its LetzCloud address.
+
 ### The certificate authority field holds a private key
 
 `The Platform CA field holds a private key. Remove it: the field takes only your cloud provider's CA certificate, which is public. The API key was not sent.`
@@ -115,6 +123,14 @@ Messages about one item end with `[Item <n>]`, the position of the item in the n
 **Cause:** the operation reads or changes what belongs to one customer, such as **Get usage**. A provider key isn't tied to a customer.
 
 **Fix:** use a key issued to that customer. Customers create one under **Configuration** > **API tokens**, as described in [Customer keys](credentials.md#customer-keys).
+
+### The HTTP Request node gets no key
+
+With the LetzCloud credential, n8n's **HTTP Request** node sends its requests without the key, so LetzCloud refuses them as unauthenticated.
+
+**Cause:** since version 0.2.0, the credential adds the key only to requests whose address it reads as the **LetzCloud URL**. The HTTP Request node passes its address in a form the credential doesn't read (`uri`), so the credential treats each of its requests as going to another address, the **LetzCloud URL** included.
+
+**Fix:** use the **LetzCloud** and **LetzCloud Trigger** nodes, which cover the operations of this package.
 
 ## Plan and account messages
 
