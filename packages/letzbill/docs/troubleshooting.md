@@ -20,7 +20,7 @@ Messages about one item end with `[Item <n>]`, the position of the item in the n
 
 `The certificate of <address> isn't publicly trusted, so n8n didn't connect`
 
-The **LetzBill** node and the credential test show the message of n8n instead, which names the certificate, such as `unable to verify the first certificate` or `self-signed certificate in certificate chain`.
+The credential test shows the code of the refusal instead, such as `UNABLE_TO_VERIFY_LEAF_SIGNATURE` or `SELF_SIGNED_CERT_IN_CHAIN`. The **LetzBill** node shows a message from n8n about the certificate.
 
 **Cause:** no certificate authority (CA) that n8n trusts issued the certificate of the **API URL**, and **Platform CA** in the credential is empty.
 
