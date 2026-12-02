@@ -2,6 +2,23 @@
 
 All notable changes to `@altarys/n8n-nodes-letzcloud` are listed here. Each release lists what was added, changed, and fixed, and what it means for compatibility.
 
+## 0.2.0 (2026-12-02)
+
+### Added
+
+- **Platform CA** in the **LetzCloud API** credential: the certificate authority (CA) certificate for a LetzCloud address whose certificate your cloud provider issues from its own CA. The nodes trust it only for that address, and only when n8n's default trust doesn't verify the certificate. See [Private certificate authority](docs/credentials.md#private-certificate-authority).
+- Messages that say when the address's certificate isn't publicly trusted, when it doesn't match **Platform CA**, and when **Platform CA** holds something other than a certificate.
+
+### Changed
+
+- The credential adds the key only to requests whose address it reads as the **LetzCloud URL**, and **Platform CA** only to those that need it. Before, it added the key to any request made with it.
+- n8n's **HTTP Request** node no longer gets the key from this credential at all, not even for the **LetzCloud URL** itself. That node passes its address as `uri`, which the credential doesn't read, so it treats every such request as going elsewhere. Use the **LetzCloud** and **LetzCloud Trigger** nodes instead. See [Troubleshooting](docs/troubleshooting.md#the-http-request-node-gets-no-key).
+- With **Platform CA** set, a request made with it follows no redirect, and the key is added only after the check without the key has run for that request.
+
+### Compatibility
+
+- With **Platform CA** empty, the nodes send the same requests to LetzCloud as in 0.1.1, and existing credentials keep working unchanged. Needs n8n 2.47.7 or later.
+
 ## 0.1.1 (2026-11-17)
 
 ### Changed

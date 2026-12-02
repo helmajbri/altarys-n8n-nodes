@@ -275,12 +275,14 @@ test('role, lifecycle, quota and validation refusals are told apart', () => {
 	}
 });
 
-test('the credential sends the key as a bearer token and tests with a read-only call', () => {
+test('the credential sends the key as a bearer token and tests with a read-only call', async () => {
 	const credential = new LetzBillApi();
-	assert.equal(
-		credential.authenticate.properties.headers.Authorization,
-		'={{ $credentials.httpsCheck === "" ? "Bearer " + $credentials.apiKey : "" }}',
-	);
+	const base = 'https://billing.example.com';
+	const credentials = { baseUrl: base, apiKey: 'fb_secret', httpsCheck: '', platformCa: '' };
+	const request = await credential.authenticate(credentials, { baseURL: base, url: '/api/v1/customers', headers: { Accept: 'application/json' } });
+	assert.deepEqual(request, { baseURL: base, url: '/api/v1/customers', headers: { Accept: 'application/json', Authorization: 'Bearer fb_secret' } });
+	const withheld = await credential.authenticate({ ...credentials, httpsCheck: 'set' }, { baseURL: base, url: '/api/v1/customers' });
+	assert.equal(withheld.headers.Authorization, '');
 	assert.equal(credential.test.request.method, 'GET');
 	assert.equal(credential.test.request.url, '/api/v1/webhooks/event_types');
 	const key = credential.properties.find((p) => p.name === 'apiKey');

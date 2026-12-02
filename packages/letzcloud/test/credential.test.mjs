@@ -90,11 +90,12 @@ test('then one authenticated read-only call, with a readable message for a refus
 	}
 });
 
-test('the key is a password field sent as a bearer token, and no host is built in', () => {
-	assert.equal(
-		credential.authenticate.properties.headers.Authorization,
-		'={{ $credentials.applianceCheck === "" ? "Bearer " + $credentials.apiKey : "" }}',
-	);
+test('the key is a password field sent as a bearer token, and no host is built in', async () => {
+	const credentials = { baseUrl: BASE, apiKey: 'bff_sa_secret', applianceCheck: '', platformCa: '' };
+	const request = await credential.authenticate(credentials, { baseURL: BASE, url: '/api/v1/vms', headers: { Accept: 'application/json' } });
+	assert.deepEqual(request, { baseURL: BASE, url: '/api/v1/vms', headers: { Accept: 'application/json', Authorization: 'Bearer bff_sa_secret' } });
+	const withheld = await credential.authenticate({ ...credentials, applianceCheck: 'set' }, { baseURL: BASE, url: '/api/v1/vms' });
+	assert.equal(withheld.headers.Authorization, '');
 	const key = credential.properties.find((p) => p.name === 'apiKey');
 	assert.equal(key.typeOptions.password, true);
 	const url = credential.properties.find((p) => p.name === 'baseUrl');

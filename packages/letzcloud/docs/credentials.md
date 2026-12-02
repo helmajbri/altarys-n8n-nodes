@@ -20,6 +20,7 @@ This page is for cloud providers' staff and for customers of a cloud provider. T
 |---|---|
 | **LetzCloud URL** | The address you open your LetzCloud console at, without `/api/v1`, for example `https://cloud.example.com`. It must start with `https://`. |
 | **API Key** | A LetzCloud service-account key. It starts with `bff_sa_`. |
+| **Platform CA** | Optional. Leave it empty unless your cloud provider gives you a certificate authority (CA) certificate for its LetzCloud address. See [Private certificate authority](#private-certificate-authority). |
 
 ## Provider keys and customer keys
 
@@ -76,6 +77,23 @@ Two limits apply to a customer key:
 A key without `vm:read` fails the test, but you can still save the credential and use it for the operations its permissions allow.
 
 Before any request, the credential refuses a **LetzCloud URL** that starts with `http://`, or an address that doesn't answer as LetzCloud. In both cases, the key isn't sent.
+
+## Private certificate authority
+
+Some cloud providers serve their LetzCloud address with a certificate from their own certificate authority (CA) instead of a publicly trusted one. n8n can't verify such an address and doesn't connect to it. Your cloud provider then gives you its CA certificate, and you add it to the credential:
+
+1. Open the credential.
+2. In **Platform CA**, paste the CA certificate as text, from `-----BEGIN CERTIFICATE-----` to `-----END CERTIFICATE-----`. If your cloud provider gives you more than one certificate, paste them one after the other, up to 8 certificates and 64 KB in all.
+3. Save the credential. The test works as described in [Add the credential in n8n](#add-the-credential-in-n8n).
+
+How the nodes use it:
+
+- They first check the address's certificate against the certificate authorities that n8n trusts by default. Only when no trusted CA issued the certificate do they check it against **Platform CA**. An address with a publicly trusted certificate keeps working when the field holds a CA.
+- They trust **Platform CA** only for requests to the **LetzCloud URL** of this credential. The rest of n8n, and every other credential and workflow, don't trust it.
+- They send the key only after a request without the key has verified the address.
+- A CA certificate is public, so the field isn't hidden. The credential refuses a private key, and its message doesn't show the key.
+
+If the address's certificate is publicly trusted, leave the field empty.
 
 ## Choose the permissions
 

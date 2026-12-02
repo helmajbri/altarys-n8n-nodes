@@ -32,11 +32,48 @@ for (const target of buildTargets(config)) {
 		return subscriptions();
 	}
 
+	const data = { baseUrl: target.url, apiKey: target.key, ...(config.platformCa && { platformCa: config.platformCa }) };
+
 	test(`${target.name}: a credential holds the scoped key for this side`, async () => {
-		const data = { baseUrl: target.url, apiKey: target.key };
 		const credential = await n8n.createCredential(`contract ${config.runId} ${target.name}`, target.credentialType, data);
 		assert.ok(credential?.id, 'n8n returned no credential id');
 		ctx.credential = { id: credential.id, name: credential.name };
+	});
+
+	// n8n trusts no CA of the run (run-docker.sh checks it), so every call below reaches the
+	// servers only through Platform CA in the credential.
+	test(`${target.name}: the credential test passes with the Platform CA`, async () => {
+		ready('credential');
+		const result = await n8n.testCredential(ctx.credential, target.credentialType, data);
+		assert.equal(result?.status, 'OK', `credential test: ${JSON.stringify(result)}`);
+	});
+
+	/** Tests the credential with another Platform CA; returns the result and what reached the server. */
+	async function testWithCa(platformCa) {
+		const mark = await driver.mark();
+		const result = await n8n.testCredential(ctx.credential, target.credentialType, { ...data, platformCa });
+		await sleep(1000);
+		const service = target.realm === 'letzbill' ? 'letzbill' : 'letzcloud';
+		const reached = (await driver.requestsSince(mark)).filter((r) => r.realm.startsWith(service));
+		return { result, reached };
+	}
+
+	test(`${target.name}: without the Platform CA the credential test fails and nothing reaches the server`, { skip: !config.platformCa && 'the servers have publicly trusted certificates' }, async (t) => {
+		ready('credential');
+		const { result, reached } = await testWithCa('');
+		t.diagnostic(`${target.name} without Platform CA: ${JSON.stringify(result)}`);
+		assert.equal(result?.status, 'Error', JSON.stringify(result));
+		if (target.credentialType === 'letzCloudApi') assert.match(String(result.message), /isn't publicly trusted/);
+		assert.deepEqual(reached, [], 'a request reached the server over a connection that failed verification');
+	});
+
+	test(`${target.name}: with a Platform CA that does not match the credential test fails and nothing reaches the server`, { skip: !config.otherCa && 'no second CA configured' }, async (t) => {
+		ready('credential');
+		const { result, reached } = await testWithCa(config.otherCa);
+		t.diagnostic(`${target.name} with another CA: ${JSON.stringify(result)}`);
+		assert.equal(result?.status, 'Error', JSON.stringify(result));
+		assert.match(String(result.message), /neither publicly trusted nor issued by the CA in Platform CA/);
+		assert.deepEqual(reached, [], 'a request reached the server over a connection that failed verification');
 	});
 
 	test(`${target.name}: a workflow with the trigger alone is created, with no subscription yet`, async () => {

@@ -1,5 +1,5 @@
 import type {
-	IAuthenticateGeneric,
+	IAuthenticate,
 	Icon,
 	ICredentialDataDecryptedObject,
 	ICredentialTestRequest,
@@ -8,6 +8,15 @@ import type {
 	IHttpRequestHelper,
 	INodeProperties,
 } from 'n8n-workflow';
+
+import {
+	authenticatePlatformRequest,
+	forgetTrust,
+	isUntrustedChain,
+	readPlatformCa,
+	rememberTrust,
+	withPlatformTrust,
+} from '../nodes/LetzCloud/shared/platformCa';
 
 /** The appliance's identity descriptor, served without a key. */
 export const DISCOVERY_PATH = '/.well-known/letzcloud-appliance';
@@ -54,6 +63,16 @@ export class LetzCloudApi implements ICredentialType {
 			required: true,
 		},
 		{
+			displayName: 'Platform CA',
+			name: 'platformCa',
+			type: 'string',
+			typeOptions: { rows: 4 },
+			default: '',
+			placeholder: '-----BEGIN CERTIFICATE-----',
+			description:
+				"Leave empty unless your cloud provider gives you a CA certificate for its LetzCloud address. Paste it in PEM format, one or more certificates. n8n trusts it only for this address, and only when the address's certificate isn't publicly trusted.",
+		},
+		{
 			// Never set. An empty expirable field makes n8n run preAuthentication before every
 			// request it authenticates with this credential, the credential test included. n8n
 			// fills a missing value with this default before it reads it.
@@ -68,6 +87,9 @@ export class LetzCloudApi implements ICredentialType {
 	// Runs before the key is added to a request. It refuses a URL that is not HTTPS, then reads
 	// the appliance's discovery route, which needs no key: only an address that answers as a
 	// LetzCloud appliance is sent the key. The credential test runs it before its request too.
+	// The discovery read is also the TLS check: with n8n's default trust first and, only if that
+	// refuses the certificate chain, with the Platform CA. The request that follows uses the trust
+	// that worked, so the key never travels on a connection that no keyless read has verified.
 	async preAuthentication(
 		this: IHttpRequestHelper,
 		credentials: ICredentialDataDecryptedObject,
@@ -80,15 +102,50 @@ export class LetzCloudApi implements ICredentialType {
 				"The LetzCloud URL must start with 'https://'. The API key was not sent: over plain 'http://' it could be read and reused.",
 			);
 		}
+		forgetTrust(credentials);
+		const ca = readPlatformCa(credentials.platformCa);
+		if (ca.status === 'tooLarge') {
+			throw new Error(
+				"The Platform CA field is too long. It takes at most 8 certificates and 64 KB: paste only your cloud provider's CA certificates. The API key was not sent.",
+			);
+		}
+		if (ca.status === 'privateKey') {
+			throw new Error(
+				"The Platform CA field holds a private key. Remove it: the field takes only your cloud provider's CA certificate, which is public. The API key was not sent.",
+			);
+		}
+		if (ca.status === 'notCertificate') {
+			throw new Error(
+				"The Platform CA field doesn't hold a PEM certificate. Paste the CA certificate from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----, or leave the field empty. The API key was not sent.",
+			);
+		}
+		const pem = ca.status === 'ok' ? ca.pem : undefined;
 		let descriptor: unknown;
 		try {
-			descriptor = await this.helpers.httpRequest({
-				method: 'GET',
-				url: `${baseUrl}${DISCOVERY_PATH}`,
-				headers: { Accept: 'application/json' },
-				json: true,
-			});
-		} catch {
+			const answer = await withPlatformTrust(
+				async (declared) =>
+					await this.helpers.httpRequest({
+						method: 'GET',
+						url: `${baseUrl}${DISCOVERY_PATH}`,
+						headers: { Accept: 'application/json' },
+						json: true,
+						...declared,
+					}),
+				pem,
+			);
+			descriptor = answer.value;
+			rememberTrust(credentials, answer.trust);
+		} catch (error) {
+			if (isUntrustedChain(error) && pem === undefined) {
+				throw new Error(
+					`The certificate of ${baseUrl} isn't publicly trusted, so n8n didn't connect. If your cloud provider issues it from its own certificate authority (CA), paste the provider's CA certificate into Platform CA in this credential. The API key was not sent.`,
+				);
+			}
+			if (isUntrustedChain(error)) {
+				throw new Error(
+					`The certificate of ${baseUrl} is neither publicly trusted nor issued by the CA in Platform CA, so n8n didn't connect. Check that Platform CA holds your cloud provider's CA certificate for this address. The API key was not sent.`,
+				);
+			}
 			throw new Error(
 				`No LetzCloud server answered at ${baseUrl}. Check the LetzCloud URL: it is the address of your cloud console (for example https://cloud.example.com). The API key was not sent.`,
 			);
@@ -102,16 +159,12 @@ export class LetzCloudApi implements ICredentialType {
 	}
 
 	// The key is added only while 'applianceCheck' is empty, which is exactly when n8n runs
-	// preAuthentication above. A value set in the stored credential (it is never shown in the
-	// form) would skip that check, so it also withholds the key: the request goes out without it.
-	authenticate: IAuthenticateGeneric = {
-		type: 'generic',
-		properties: {
-			headers: {
-				Authorization: '={{ $credentials.applianceCheck === "" ? "Bearer " + $credentials.apiKey : "" }}',
-			},
-		},
-	};
+	// preAuthentication above, and only to a request for the origin of the LetzCloud URL. A value
+	// set in the stored credential (it is never shown in the form) would skip that check, so it
+	// also withholds the key: the request goes out without it. With a Platform CA, the key also
+	// needs the result of the check above, and the CA joins only when that check needed it.
+	authenticate: IAuthenticate = async (credentials, requestOptions) =>
+		authenticatePlatformRequest(credentials, requestOptions, 'applianceCheck');
 
 	// After the discovery check above, one read-only call with the key: the first instance of
 	// the organization or customer. It needs the vm:read permission, which provider and customer

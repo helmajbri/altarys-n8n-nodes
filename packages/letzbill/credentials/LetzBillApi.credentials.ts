@@ -1,5 +1,5 @@
 import type {
-	IAuthenticateGeneric,
+	IAuthenticate,
 	Icon,
 	ICredentialDataDecryptedObject,
 	ICredentialTestRequest,
@@ -8,6 +8,15 @@ import type {
 	IHttpRequestHelper,
 	INodeProperties,
 } from 'n8n-workflow';
+
+import {
+	authenticatePlatformRequest,
+	forgetTrust,
+	isUntrustedChain,
+	readPlatformCa,
+	rememberTrust,
+	withPlatformTrust,
+} from '../nodes/LetzBill/shared/platformCa';
 
 export class LetzBillApi implements ICredentialType {
 	name = 'letzBillApi';
@@ -40,6 +49,16 @@ export class LetzBillApi implements ICredentialType {
 			required: true,
 		},
 		{
+			displayName: 'Platform CA',
+			name: 'platformCa',
+			type: 'string',
+			typeOptions: { rows: 4 },
+			default: '',
+			placeholder: '-----BEGIN CERTIFICATE-----',
+			description:
+				"Leave empty unless your LetzBill account contact gives you a CA certificate for the API URL. Paste it in PEM format, one or more certificates. n8n trusts it only for this address, and only when the address's certificate isn't publicly trusted.",
+		},
+		{
 			// Never set. An empty expirable field makes n8n run preAuthentication before every
 			// request it authenticates with this credential, the credential test included. n8n
 			// fills a missing value with this default before it reads it.
@@ -53,6 +72,9 @@ export class LetzBillApi implements ICredentialType {
 
 	// Runs before the key is added to a request: an http:// API URL stops here, before anything
 	// is sent, so neither the credential test nor a node sends the key unencrypted.
+	// With a Platform CA, it then reads the API URL without the key: with n8n's default trust
+	// first and, only if that refuses the certificate chain, with the Platform CA. The request
+	// that follows uses the trust that worked. With the field empty, it sends nothing.
 	async preAuthentication(
 		this: IHttpRequestHelper,
 		credentials: ICredentialDataDecryptedObject,
@@ -62,20 +84,57 @@ export class LetzBillApi implements ICredentialType {
 				"The LetzBill API URL must start with 'https://'. The API key was not sent: over plain 'http://' it could be read and reused. Use the 'https://' address of the LetzBill API.",
 			);
 		}
+		forgetTrust(credentials);
+		const ca = readPlatformCa(credentials.platformCa);
+		if (ca.status === 'tooLarge') {
+			throw new Error(
+				'The Platform CA field is too long. It takes at most 8 certificates and 64 KB: paste only the CA certificates of the API URL. The API key was not sent.',
+			);
+		}
+		if (ca.status === 'privateKey') {
+			throw new Error(
+				'The Platform CA field holds a private key. Remove it: the field takes only the CA certificate of the API URL, which is public. The API key was not sent.',
+			);
+		}
+		if (ca.status === 'notCertificate') {
+			throw new Error(
+				"The Platform CA field doesn't hold a PEM certificate. Paste the CA certificate from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----, or leave the field empty. The API key was not sent.",
+			);
+		}
+		if (ca.status !== 'ok') return {};
+		const baseUrl = String(credentials.baseUrl).trim().replace(/\/+$/, '');
+		try {
+			const answer = await withPlatformTrust(
+				async (declared) =>
+					await this.helpers.httpRequest({
+						method: 'GET',
+						url: `${baseUrl}/`,
+						returnFullResponse: true,
+						ignoreHttpStatusErrors: true,
+						disableFollowRedirect: true,
+						...declared,
+					}),
+				ca.pem,
+			);
+			rememberTrust(credentials, answer.trust);
+		} catch (error) {
+			if (isUntrustedChain(error)) {
+				throw new Error(
+					`The certificate of ${baseUrl} is neither publicly trusted nor issued by the CA in Platform CA, so n8n didn't connect. Check that Platform CA holds the CA certificate for this address. The API key was not sent.`,
+				);
+			}
+			throw new Error(`Nothing answered at ${baseUrl}. Check the API URL. The API key was not sent.`);
+		}
 		return {};
 	}
 
 	// The key is added only while 'httpsCheck' is empty, which is exactly when n8n runs
-	// preAuthentication above. A value set in the stored credential (it is never shown in the
-	// form) would skip that check, so it also withholds the key: the request goes out without it.
-	authenticate: IAuthenticateGeneric = {
-		type: 'generic',
-		properties: {
-			headers: {
-				Authorization: '={{ $credentials.httpsCheck === "" ? "Bearer " + $credentials.apiKey : "" }}',
-			},
-		},
-	};
+	// preAuthentication above, and only to a request for the origin of the API URL. A value set
+	// in the stored credential (it is never shown in the form) would skip that check, so it also
+	// withholds the key: the request goes out without it. With a Platform CA, the key also needs
+	// the result of the check above, and the CA joins only when that check needed it.
+	authenticate: IAuthenticate = async (credentials, requestOptions) =>
+		authenticatePlatformRequest(credentials, requestOptions, 'httpsCheck');
 
 	// Reads the webhook event catalogue: read-only and the same for every organization. It needs
 	// the webhook:read permission; a key without it fails this test but can still be saved.

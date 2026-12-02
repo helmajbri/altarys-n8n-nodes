@@ -38,7 +38,16 @@ export function loadConfig() {
 		// The delivery driver signs and sends deliveries and reports what the server saw. Only the
 		// fake servers have one; without it the delivery tests fail rather than skip.
 		driverUrl: value('CONTRACT_DRIVER_URL', { optional: true }),
-		n8n: { url: value('CONTRACT_N8N_URL').replace(/\/+$/, ''), apiKey: value('CONTRACT_N8N_API_KEY') },
+		n8n: {
+			url: value('CONTRACT_N8N_URL').replace(/\/+$/, ''),
+			apiKey: value('CONTRACT_N8N_API_KEY'),
+			// An owner session for n8n's credential test route; without it those tests fail.
+			session: value('CONTRACT_N8N_SESSION', { optional: true }),
+		},
+		// The CA that issued the servers' certificates, for Platform CA in every credential; unset
+		// for servers with publicly trusted certificates. The other CA issued nothing there.
+		platformCa: value('CONTRACT_PLATFORM_CA', { optional: true }),
+		otherCa: value('CONTRACT_OTHER_CA', { optional: true }),
 		targets,
 		letzbill: targets.includes('letzbill')
 			? {

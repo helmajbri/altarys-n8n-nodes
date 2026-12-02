@@ -25,10 +25,23 @@ function expectStatus(answer, allowed, what) {
 	return answer;
 }
 
-/** n8n public API at /api/v1 with an X-N8N-API-KEY key. */
-export function n8nClient({ url, apiKey }) {
+/** n8n public API at /api/v1 with an X-N8N-API-KEY key; the credential test with an owner session. */
+export function n8nClient({ url, apiKey, session }) {
 	const api = (method, path, body) => call(method, `${url}/api/v1${path}`, { headers: { 'X-N8N-API-KEY': apiKey }, body });
 	return {
+		/** n8n's own credential test (POST /rest/credentials/test) of a stored credential with this data. */
+		async testCredential(credential, type, data) {
+			if (!session) throw new Error('no n8n session configured (CONTRACT_N8N_SESSION): the credential test cannot run');
+			const answer = expectStatus(
+				await call('POST', `${url}/rest/credentials/test`, {
+					headers: { cookie: session },
+					body: { credentials: { id: credential.id, name: credential.name, type, data } },
+				}),
+				[200],
+				`test credential ${credential.id}`,
+			);
+			return answer.json?.data ?? answer.json;
+		},
 		async createCredential(name, type, data) {
 			return expectStatus(await api('POST', '/credentials', { name, type, data }), [200, 201], `create credential ${type}`).json;
 		},
