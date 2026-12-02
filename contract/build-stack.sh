@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs inside the throwaway build container of run-docker.sh: copies the checkout, applies a red
 # control if asked, builds and installs both packages into the custom-extensions folder, and
-# makes the CA and the TLS certificate for the run. Inputs: MUTATION, PACKAGE_SOURCE, NPM_SPECS, P.
+# makes the CAs and the TLS certificate for the run. Inputs: MUTATION, PACKAGE_SOURCE, NPM_SPECS, P.
 set -euo pipefail
 cp -a /src/. /work/
 cd /work
@@ -28,7 +28,10 @@ openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 2 -su
 openssl req -newkey rsa:2048 -nodes -keyout tls.key -out tls.csr -subj "/CN=${P}n8n" 2> /dev/null
 printf 'subjectAltName=DNS:%sn8n,DNS:%sfake\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n' "$P" "$P" > ext.cnf
 openssl x509 -req -in tls.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out tls.crt -days 2 -extfile ext.cnf 2> /dev/null
-rm ca.key tls.csr
+# A second CA that issued nothing here: the Platform CA that does not match.
+openssl req -x509 -newkey rsa:2048 -nodes -keyout other-ca.key -out other-ca.crt -days 2 -subj "/CN=contract-suite-other-ca" 2> /dev/null
+rm ca.key other-ca.key tls.csr
 chmod 644 tls.key
-cp ca.crt /ca/contract-ca.crt
-chown -R 1000:1000 /ca /n8n-data
+# n8n is not given the CA: its nodes reach the fake servers only through Platform CA in their
+# credentials, as on a platform whose certificate comes from a private CA.
+chown -R 1000:1000 /n8n-data

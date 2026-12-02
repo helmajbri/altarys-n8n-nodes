@@ -16,6 +16,50 @@ Messages about one item end with `[Item <n>]`, the position of the item in the n
 
 **Fix:** open the credential and enter the `https://` address of the LetzBill API. See [Find the API URL](credentials.md#find-the-api-url).
 
+### The API URL's certificate isn't publicly trusted
+
+`The certificate of <address> isn't publicly trusted, so n8n didn't connect`
+
+The **LetzBill** node and the credential test show the message of n8n instead, which names the certificate, such as `unable to verify the first certificate` or `self-signed certificate in certificate chain`.
+
+**Cause:** no certificate authority (CA) that n8n trusts issued the certificate of the **API URL**, and **Platform CA** in the credential is empty.
+
+**Fix:** ask your LetzBill account contact whether the API URL uses a certificate from a private CA. If it does, paste that CA certificate into **Platform CA**. See [Private certificate authority](credentials.md#private-certificate-authority). If it doesn't, check the **API URL**, and check that nothing between n8n and LetzBill, such as a proxy, presents another certificate.
+
+### The certificate doesn't match the certificate authority in the credential
+
+`The certificate of <address> is neither publicly trusted nor issued by the CA in Platform CA, so n8n didn't connect. Check that Platform CA holds the CA certificate for this address. The API key was not sent.`
+
+`The certificate of <address> is neither publicly trusted nor issued by the CA in Platform CA, so n8n didn't connect`
+
+**Cause:** the certificate of the **API URL** isn't publicly trusted, and the CA in **Platform CA** didn't issue it either. For example, the field holds a CA that was replaced, or the address's own certificate instead of the CA that issued it.
+
+**Fix:** ask your LetzBill account contact for the current CA certificate of the API URL, and paste it into **Platform CA**.
+
+### Nothing answers at the API URL
+
+`Nothing answered at <address>. Check the API URL. The API key was not sent.`
+
+**Cause:** with **Platform CA** set, the credential first reads the **API URL** without the key, and n8n couldn't reach it. The key wasn't sent.
+
+**Fix:** check the **API URL**, and check that your n8n server can reach it, for example through your firewall.
+
+### The certificate authority field holds a private key
+
+`The Platform CA field holds a private key. Remove it: the field takes only the CA certificate of the API URL, which is public. The API key was not sent.`
+
+**Cause:** the text in **Platform CA** contains a private key. The credential doesn't use it, and the message doesn't show it. The key wasn't sent.
+
+**Fix:** remove the private key from **Platform CA** and keep only the CA certificate. Tell whoever gave you the private key that it was shared.
+
+### The certificate authority field isn't a certificate
+
+`The Platform CA field doesn't hold a PEM certificate. Paste the CA certificate from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----, or leave the field empty. The API key was not sent.`
+
+**Cause:** **Platform CA** holds text that isn't a certificate, such as a public key, or a certificate that was cut off while copying.
+
+**Fix:** paste the whole CA certificate, including the `-----BEGIN CERTIFICATE-----` and `-----END CERTIFICATE-----` lines, or empty the field.
+
 ### LetzBill didn't accept the key
 
 `LetzBill did not accept the API key`

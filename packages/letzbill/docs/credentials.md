@@ -19,6 +19,7 @@ This page is for cloud providers' staff. Customers of a cloud provider don't use
 |---|---|
 | **API URL** | The address of the LetzBill API, without `/api/v1`, for example `https://billing.example.com`. It must start with `https://`. |
 | **API Key** | A LetzBill API key. It starts with `fb_`. |
+| **Platform CA** | Optional. Leave it empty unless your LetzBill account contact gives you a certificate authority (CA) certificate for the API URL. See [Private certificate authority](#private-certificate-authority). |
 
 ## Create a LetzBill API key
 
@@ -55,6 +56,23 @@ Instead of the address, the page can show **API address not published**. LetzBil
 The test needs the **Read** mode for webhooks. A key without it fails the test, but you can still save the credential and use it for the operations the key may run.
 
 The credential refuses an **API URL** that starts with `http://`, before anything is sent, because the key travels with every request and could be read on the way.
+
+## Private certificate authority
+
+The LetzBill API can be served with a certificate from a private certificate authority (CA) instead of a publicly trusted one. n8n can't verify such an address and doesn't connect to it. Your LetzBill account contact then gives you the CA certificate, and you add it to the credential:
+
+1. Open the credential.
+2. In **Platform CA**, paste the CA certificate as text, from `-----BEGIN CERTIFICATE-----` to `-----END CERTIFICATE-----`. If you get more than one certificate, paste them one after the other.
+3. Save the credential. n8n tests it as described in [Add the credential in n8n](#add-the-credential-in-n8n).
+
+How the nodes use it:
+
+- With **Platform CA** set, the credential first reads the **API URL** without the key. It checks the certificate against the certificate authorities that n8n trusts by default, and only when no trusted CA issued it, against **Platform CA**. An address with a publicly trusted certificate keeps working when the field holds a CA.
+- The key then goes only with requests that use the trust that worked.
+- The nodes trust **Platform CA** only for requests to the **API URL** of this credential. The rest of n8n, and every other credential and workflow, don't trust it.
+- A CA certificate is public, so the field isn't hidden. The credential refuses a private key, and its message doesn't show the key.
+
+With the field empty, the credential sends nothing before its requests, as in earlier versions.
 
 ## Choose the permissions
 

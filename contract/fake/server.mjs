@@ -1,5 +1,6 @@
 // Fake LetzBill and fake LetzCloud for the contract suite: only the webhook endpoint routes the
-// triggers call, and a sender that signs deliveries like the products do. Shapes follow the
+// triggers call, the routes the credential tests read, and a sender that signs deliveries like
+// the products do. Shapes follow the
 // products' own route and schema files; the PR that added this file cites them at path:line.
 // A control listener (plain HTTP, private network only) lets the suite read state and ask for
 // deliveries. Everything is configured from the environment; nothing has a default.
@@ -117,6 +118,9 @@ async function letzbill(req, res) {
 		record(realmName, req, url, status);
 		send(res, status, body);
 	};
+	// The credential's keyless certificate check with a Platform CA reads the API URL itself; it
+	// only needs an answer, whatever the status.
+	if (req.method === 'GET' && url.pathname === '/' && bearer(req) === '') return done(404, { detail: 'Not Found' });
 	if (realmOfKey(bearer(req)) !== realmName) {
 		authRefused += 1;
 		return done(401, { detail: 'Invalid or missing API key' });
@@ -188,6 +192,16 @@ async function letzcloud(req, res) {
 	};
 	if (req.method === 'GET' && url.pathname === '/.well-known/letzcloud-appliance') {
 		return done(200, { appliance_public_key: 'contract-test-key', fingerprint: 'contract-test-fingerprint' });
+	}
+	// The credential test lists one instance with either side's key.
+	if (req.method === 'GET' && url.pathname === '/api/v1/vms') {
+		if (keyRealm === undefined || keyRealm === 'letzbill') {
+			authRefused += 1;
+			record(realmName, req, url, 401);
+			return send(res, 401, { detail: 'Invalid or missing API key' });
+		}
+		record(keyRealm, req, url, 200);
+		return send(res, 200, { items: [], total: 0, page: 1, page_size: 1 });
 	}
 	if (!url.pathname.startsWith(base)) return done(404, { detail: 'Not Found' });
 	if (keyRealm === undefined || keyRealm === 'letzbill') {

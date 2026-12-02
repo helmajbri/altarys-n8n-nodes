@@ -11,6 +11,7 @@ The unit tests in each package call the trigger code with stand-in n8n functions
 | A tampered delivery makes none | One hex digit of the signature changed, or the body changed after signing, each with a fresh event ID: n8n answers 401, no new execution. |
 | A delivery without signature v2 makes none | The v2 headers removed and a valid v1 signature kept, or a correct v2 signature on a timestamp an hour old, each with a fresh event ID: n8n answers 401, no new execution (signature guide steps 1 and 3). |
 | Each call uses the key of its own side | The fake servers refuse a key from another side; the suite fails if any call was refused. |
+| The nodes reach a private-CA platform through Platform CA alone | The fake servers' certificate comes from a CA made for the run, and n8n is not given that CA: every credential carries it in **Platform CA**. n8n's credential test passes with it; without it, and with a CA that issued nothing, the test fails and no request reaches the server. The summary fails the run if n8n trusts the run's CA process-wide (the image's custom-certificates notice, or a CA setting in its environment). |
 
 It runs three targets: the LetzBill Trigger, and the LetzCloud Trigger subscribed as the provider and as a customer.
 
@@ -33,7 +34,7 @@ Why the restart uses that setting: with n8n's default (`true`), publishing an un
 N8N_IMAGE='n8nio/n8n:2.47.7@sha256:<digest>' NODE_IMAGE='node:24.22.3@sha256:<digest>' EXPECT_N8N_VERSION=2.47.7 contract/run-docker.sh
 ```
 
-It first checks that `n8n --version` in the image prints `EXPECT_N8N_VERSION`. It then creates a network, the volumes and the containers, all with one label `aut-t11.run=<random id>` and names under a prefix (`aut-t11-<epoch>-<random>-` unless `CONTRACT_PREFIX` is set), builds both packages from this checkout, installs them into a custom-extensions folder the way `npm install --legacy-peer-deps --ignore-scripts` lays them out, and starts the official n8n image unchanged with `N8N_CUSTOM_EXTENSIONS` pointing at that folder. The nodes load as `CUSTOM.letzBillTrigger` and `CUSTOM.letzCloudTrigger`. n8n serves HTTPS with a certificate from a CA made for the run, because the LetzCloud Trigger only registers `https://` webhook URLs. On exit, failure and interruption included, it removes every container, volume and network with that label, and lists the label before and after. Teardown selects by label only, so it never touches another run.
+It first checks that `n8n --version` in the image prints `EXPECT_N8N_VERSION`. It then creates a network, the volumes and the containers, all with one label `aut-t11.run=<random id>` and names under a prefix (`aut-t11-<epoch>-<random>-` unless `CONTRACT_PREFIX` is set), builds both packages from this checkout, installs them into a custom-extensions folder the way `npm install --legacy-peer-deps --ignore-scripts` lays them out, and starts the official n8n image unchanged with `N8N_CUSTOM_EXTENSIONS` pointing at that folder. The nodes load as `CUSTOM.letzBillTrigger` and `CUSTOM.letzCloudTrigger`. n8n and the fake servers serve HTTPS with a certificate from a CA made for the run, because the LetzCloud Trigger only registers `https://` webhook URLs. n8n doesn't trust that CA: the credentials carry it in **Platform CA**, as on a platform whose certificate comes from a private CA. On exit, failure and interruption included, it removes every container, volume and network with that label, and lists the label before and after. Teardown selects by label only, so it never touches another run.
 
 To test the published packages instead of the checkout:
 
@@ -42,7 +43,7 @@ PACKAGE_SOURCE=npm NPM_SPECS='@altarys/n8n-nodes-letzbill@<version> @altarys/n8n
   N8N_IMAGE=... NODE_IMAGE=... EXPECT_N8N_VERSION=... contract/run-docker.sh
 ```
 
-The last lines of a run give the counts per phase and per target. `SUITE RESULT: PASS` needs the exact numbers: 37 tests in phase 1, 7 in phase 2, 14 passed per target, none failed. A phase that did not run or stopped early fails the run. `HARNESS_RED=skip-phase2` skips phase 2 to show that. The TAP output and the n8n and fake server logs are kept in `contract-logs/`.
+The last lines of a run give the counts per phase and per target. `SUITE RESULT: PASS` needs the exact numbers: 46 tests in phase 1, 7 in phase 2, 17 passed per target, none failed. A phase that did not run or stopped early fails the run. `HARNESS_RED=skip-phase2` skips phase 2 to show that. The TAP output and the n8n and fake server logs are kept in `contract-logs/`.
 
 ## Red controls
 
@@ -58,7 +59,7 @@ Each edit must match exactly once in each trigger file; when the source changes 
 
 ## Against a real n8n and real servers
 
-The tests read every address, key and type from the environment, so they run unchanged against another n8n: set `CONTRACT_N8N_URL`, `CONTRACT_N8N_API_KEY`, the server addresses and scoped keys (`CONTRACT_LETZBILL_*`, `CONTRACT_LETZCLOUD_*`), and the node type names (`CONTRACT_*_TRIGGER_TYPE`; a package installed as a community package has the type `<package name>.<node name>`). The subscription counts read the servers' own list routes with the scoped keys. Deliveries and the restart check need the delivery driver (`CONTRACT_DRIVER_URL`), which only the fake servers have; without it those tests fail and say why. Restarting n8n between the phases is the caller's step.
+The tests read every address, key and type from the environment, so they run unchanged against another n8n: set `CONTRACT_N8N_URL`, `CONTRACT_N8N_API_KEY`, the server addresses and scoped keys (`CONTRACT_LETZBILL_*`, `CONTRACT_LETZCLOUD_*`), and the node type names (`CONTRACT_*_TRIGGER_TYPE`; a package installed as a community package has the type `<package name>.<node name>`). The subscription counts read the servers' own list routes with the scoped keys. Deliveries and the restart check need the delivery driver (`CONTRACT_DRIVER_URL`), which only the fake servers have; without it those tests fail and say why. The credential tests call n8n's own test route with an owner session (`CONTRACT_N8N_SESSION`, the `n8n-auth` cookie). Set `CONTRACT_PLATFORM_CA` when the servers' certificate comes from a private CA, and `CONTRACT_OTHER_CA` to a CA that didn't issue it; without them, the two tests that need them are skipped. Restarting n8n between the phases is the caller's step.
 
 ## Continuous integration
 

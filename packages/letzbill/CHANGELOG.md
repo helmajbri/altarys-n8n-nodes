@@ -2,6 +2,21 @@
 
 All notable changes to `@altarys/n8n-nodes-letzbill` are listed here. Each release lists what was added, changed, and fixed, and what it means for compatibility.
 
+## 0.2.0 (2026-12-02)
+
+### Added
+
+- **Platform CA** in the **LetzBill API** credential: the certificate authority (CA) certificate for an API URL whose certificate comes from a private CA. The nodes trust it only for that address, and only when n8n's default trust doesn't verify the certificate. With the field set, the credential reads the API URL once without the key before each request, to check the certificate. See [Private certificate authority](docs/credentials.md#private-certificate-authority).
+- Messages that say when the certificate of the API URL isn't publicly trusted, when it doesn't match **Platform CA**, and when **Platform CA** holds something other than a certificate.
+
+### Changed
+
+- The credential adds the key, and **Platform CA**, only to requests for the address of the **API URL**. Before, a request through this credential to another address, for example from n8n's HTTP Request node, got the key too.
+
+### Compatibility
+
+- With **Platform CA** empty, the nodes send the same requests to LetzBill as in 0.1.1, and existing credentials keep working unchanged. Needs n8n 2.47.7 or later.
+
 ## 0.1.1 (2026-11-17)
 
 ### Changed

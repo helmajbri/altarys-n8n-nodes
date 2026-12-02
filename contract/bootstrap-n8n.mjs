@@ -64,3 +64,10 @@ const rawApiKey = body?.data?.rawApiKey ?? body?.rawApiKey;
 if (!rawApiKey) throw new Error('n8n returned no rawApiKey');
 writeFileSync(keyFile, rawApiKey, { mode: 0o600 });
 console.log(`owner set up; public API key with ${SCOPES.length} scopes written to ${keyFile}`);
+
+// The credential test has no public API route; the suite calls n8n's own one with this session.
+const sessionFile = process.env.BOOT_SESSION_FILE;
+if (sessionFile) {
+	writeFileSync(sessionFile, cookie, { mode: 0o600 });
+	console.log(`owner session written to ${sessionFile}`);
+}

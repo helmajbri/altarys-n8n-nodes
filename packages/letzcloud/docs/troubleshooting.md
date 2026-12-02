@@ -24,6 +24,38 @@ Messages about one item end with `[Item <n>]`, the position of the item in the n
 
 **Fix:** check the **LetzCloud URL**: it's the address you open your LetzCloud console at, without `/api/v1`. Check that your n8n server can reach it, for example through your firewall.
 
+### The address's certificate isn't publicly trusted
+
+`The certificate of <address> isn't publicly trusted, so n8n didn't connect. If your cloud provider issues it from its own certificate authority (CA), paste the provider's CA certificate into Platform CA in this credential. The API key was not sent.`
+
+**Cause:** no certificate authority (CA) that n8n trusts issued the certificate of the address, and **Platform CA** in the credential is empty. The key wasn't sent.
+
+**Fix:** ask your cloud provider whether its LetzCloud address uses a certificate from its own CA. If it does, paste that CA certificate into **Platform CA**. See [Private certificate authority](credentials.md#private-certificate-authority). If it doesn't, check the **LetzCloud URL**, and check that nothing between n8n and LetzCloud, such as a proxy, presents another certificate.
+
+### The certificate doesn't match the certificate authority in the credential
+
+`The certificate of <address> is neither publicly trusted nor issued by the CA in Platform CA, so n8n didn't connect. Check that Platform CA holds your cloud provider's CA certificate for this address. The API key was not sent.`
+
+**Cause:** the certificate of the address isn't publicly trusted, and the CA in **Platform CA** didn't issue it either. For example, the field holds the CA of another provider, a CA that your provider replaced, or the address's own certificate instead of the CA that issued it. The key wasn't sent.
+
+**Fix:** ask your cloud provider for the current CA certificate of its LetzCloud address, and paste it into **Platform CA**.
+
+### The certificate authority field holds a private key
+
+`The Platform CA field holds a private key. Remove it: the field takes only your cloud provider's CA certificate, which is public. The API key was not sent.`
+
+**Cause:** the text in **Platform CA** contains a private key. The credential doesn't use it, and the message doesn't show it. The key wasn't sent.
+
+**Fix:** remove the private key from **Platform CA** and keep only the CA certificate. Tell whoever gave you the private key that it was shared.
+
+### The certificate authority field isn't a certificate
+
+`The Platform CA field doesn't hold a PEM certificate. Paste the CA certificate from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----, or leave the field empty. The API key was not sent.`
+
+**Cause:** **Platform CA** holds text that isn't a certificate, such as a public key, or a certificate that was cut off while copying.
+
+**Fix:** paste the whole CA certificate, including the `-----BEGIN CERTIFICATE-----` and `-----END CERTIFICATE-----` lines, or empty the field.
+
 ### The address answers, but isn't LetzCloud
 
 `<address> answered, but not as a LetzCloud server. Check the LetzCloud URL. The API key was not sent.`

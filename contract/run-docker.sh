@@ -65,7 +65,7 @@ ENCRYPTION_KEY="$(rnd)"
 VECTORS_SHA256=1910a28ed1ea338402bec8ca8bb977e906cf871946d8607f0b956e19defb48ac
 
 docker network create --label "$LABEL" "$NET" > /dev/null
-for v in work ext tls ca n8n-data state; do docker volume create --label "$LABEL" "${P}$v" > /dev/null; done
+for v in work ext tls n8n-data state; do docker volume create --label "$LABEL" "${P}$v" > /dev/null; done
 
 echo "=== n8n image reports its version"
 got_version="$(docker run --rm --label "$LABEL" --entrypoint n8n "$N8N_IMAGE" --version | tr -d '\r' | tail -1)"
@@ -74,7 +74,7 @@ if [ "$got_version" != "$EXPECT_N8N_VERSION" ]; then echo "SUITE RESULT: FAIL (n
 
 echo "=== build ($PACKAGE_SOURCE, mutation $MUTATION)"
 docker run --rm --label "$LABEL" --name "${P}build" -v "$ROOT:/src:ro" -v "${P}work:/work" -v "${P}ext:/ext" \
-  -v "${P}tls:/tls" -v "${P}ca:/ca" -v "${P}n8n-data:/n8n-data" -v "${P}state:/state" \
+  -v "${P}tls:/tls" -v "${P}n8n-data:/n8n-data" -v "${P}state:/state" \
   -e MUTATION="$MUTATION" -e PACKAGE_SOURCE="$PACKAGE_SOURCE" -e NPM_SPECS="${NPM_SPECS:-}" -e P="$P" \
   --entrypoint bash "$NODE_IMAGE" /src/contract/build-stack.sh
 
@@ -92,7 +92,7 @@ docker run -d --label "$LABEL" --name "${P}fake" --network "$NET" -v "${P}work:/
 # Start n8n; extra arguments are passed to docker run (e.g. -e settings).
 start_n8n() {
   docker run -d --label "$LABEL" --name "${P}n8n" --network "$NET" --memory 2g \
-    -v "${P}ext:/ext:ro" -v "${P}tls:/tls:ro" -v "${P}ca:/opt/custom-certificates" -v "${P}n8n-data:/home/node/.n8n" \
+    -v "${P}ext:/ext:ro" -v "${P}tls:/tls:ro" -v "${P}n8n-data:/home/node/.n8n" \
     -e N8N_PROTOCOL=https -e N8N_SSL_KEY=/tls/tls.key -e N8N_SSL_CERT=/tls/tls.crt \
     -e N8N_HOST="${P}n8n" -e N8N_PORT=5678 -e N8N_WEBHOOK_URL="https://${P}n8n:5678/" \
     -e N8N_CUSTOM_EXTENSIONS=/ext -e N8N_COMMUNITY_PACKAGES_ENABLED=false \
@@ -111,11 +111,13 @@ node_in_net() { # name, then node arguments
 }
 SUITE_ENV=(
   -e BOOT_N8N_URL="https://${P}n8n:5678" -e BOOT_OWNER_EMAIL=contract@example.com
-  -e BOOT_OWNER_PASSWORD="$OWNER_PASSWORD" -e BOOT_KEY_FILE=/state/n8n-api-key
+  -e BOOT_OWNER_PASSWORD="$OWNER_PASSWORD" -e BOOT_KEY_FILE=/state/n8n-api-key -e BOOT_SESSION_FILE=/state/n8n-session
   -e CONTRACT_RUN_ID="$P" -e CONTRACT_STATE_FILE=/state/state.json
   -e CONTRACT_SETTLE_MS="${CONTRACT_SETTLE_MS:-5000}" -e CONTRACT_TIMEOUT_MS="${CONTRACT_TIMEOUT_MS:-90000}"
   -e CONTRACT_DRIVER_URL="http://${P}fake:8080"
   -e CONTRACT_N8N_URL="https://${P}n8n:5678" -e CONTRACT_N8N_API_KEY_FILE=/state/n8n-api-key
+  -e CONTRACT_N8N_SESSION_FILE=/state/n8n-session
+  -e CONTRACT_PLATFORM_CA_FILE=/tls/ca.crt -e CONTRACT_OTHER_CA_FILE=/tls/other-ca.crt
   -e CONTRACT_TARGETS=letzbill,letzcloud-provider,letzcloud-customer
   -e CONTRACT_LETZBILL_URL="https://${P}fake:8443" -e CONTRACT_LETZBILL_KEY="$LETZBILL_KEY"
   -e CONTRACT_LETZBILL_EVENT_TYPE=invoice.paid -e CONTRACT_LETZBILL_TRIGGER_TYPE=CUSTOM.letzBillTrigger
@@ -151,7 +153,7 @@ set -e
 
 # The tally wants the exact number of tests per phase and per target: a phase that did not run,
 # stopped early or lost a test fails the run, not only a test that reported "not ok".
-PHASE1_PER_TARGET=12
+PHASE1_PER_TARGET=15
 PHASE2_PER_TARGET=2
 PHASE1_EXPECTED=$(( PHASE1_PER_TARGET * ${#TARGETS[@]} + 1 ))
 PHASE2_EXPECTED=$(( PHASE2_PER_TARGET * ${#TARGETS[@]} + 1 ))
@@ -179,4 +181,11 @@ top "$LOG_DIR/all.tap" | grep "^not ok" | sed 's/^/FAILED: /' || true
 total=$(top "$LOG_DIR/all.tap" | grep -c . || true)
 echo "tests reported: $total of $TOTAL_EXPECTED, failed: $failed"
 if [ "$failed" -ne 0 ] || [ "$total" -ne "$TOTAL_EXPECTED" ]; then problems=$((problems + 1)); fi
+# The nodes reach the fake servers through Platform CA in their credentials only: n8n itself must
+# trust no CA of the run, or the suite would pass without the nodes carrying it.
+extra_trust=$( { cat "$LOG_DIR/n8n-phase1.log" 2>/dev/null; docker logs "${P}n8n" 2>&1; } | grep -c "Trusting custom certificates" || true)
+extra_env=$(docker inspect "${P}n8n" --format '{{range .Config.Env}}{{println .}}{{end}}' \
+  | grep -cE '^(NODE_EXTRA_CA_CERTS|SSL_CERT_DIR|SSL_CERT_FILE)=|^NODE_OPTIONS=.*use-(openssl|system)-ca' || true)
+echo "n8n process-wide trust of a run CA: $extra_trust entrypoint notices, $extra_env environment settings (0 and 0 expected)"
+if [ "$extra_trust" -ne 0 ] || [ "$extra_env" -ne 0 ]; then echo "PROBLEM: n8n trusts an extra CA process-wide"; problems=$((problems + 1)); fi
 if [ "$problems" -eq 0 ]; then echo "SUITE RESULT: PASS"; else echo "SUITE RESULT: FAIL"; exit 1; fi
