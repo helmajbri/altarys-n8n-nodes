@@ -28,7 +28,7 @@ If your self-hosted n8n runs behind a reverse proxy, set the `N8N_WEBHOOK_URL` e
 
 LetzCloud can send events to an n8n instance launched from its catalogue when both of these are true:
 
-- **The sender address was declared before the launch.** The cloud provider declares the address the platform sends events from in the console, under **Settings** > **Application launches**. The setting applies only to instances launched afterwards. To receive events in an older instance, launch a new one.
+- **The sender address was declared before the launch.** The provider declares the address the platform sends events from in the console, under **Settings** > **Application launches**. The setting applies only to instances launched after that. To receive events in an older instance, launch a new one.
 - **The key belongs to whoever launched the instance.** In an instance that a cloud provider launched for itself, use a provider key. In an instance that a customer launched, use a key of that customer.
 
 If events don't arrive, see [The trigger never fires](troubleshooting.md#the-trigger-never-fires).
