@@ -2,6 +2,21 @@
 
 All notable changes to `@altarys/n8n-nodes-letzbill` are listed here. Each release lists what was added, changed, and fixed, and what it means for compatibility.
 
+## Unreleased
+
+### Added
+
+- A note in the **LetzBill Trigger** node: LetzBill must be able to reach n8n, and an n8n instance launched from the LetzCloud catalogue uses the LetzCloud Trigger instead.
+- Documentation: which trigger to use [in an instance launched from the LetzCloud catalogue](docs/trigger.md#if-n8n-was-launched-from-the-letzcloud-catalogue), and what to check when [the trigger never fires](docs/troubleshooting.md#the-trigger-never-fires).
+
+### Removed
+
+- Documentation: `commission.recalculated` is no longer in the [event list](docs/trigger.md#events), because LetzBill no longer offers it.
+
+### Compatibility
+
+- The nodes work as in 0.2.0, and existing workflows keep working unchanged.
+
 ## 0.2.0 (2026-12-02)
 
 ### Added

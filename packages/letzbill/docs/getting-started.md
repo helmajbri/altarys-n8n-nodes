@@ -51,6 +51,6 @@ If the node shows a message instead, look it up in [Troubleshooting](troubleshoo
 
 ## Next steps
 
-- Start a workflow when an invoice is paid with the [LetzBill Trigger](trigger.md).
+- Start a workflow when an invoice is paid with the [LetzBill Trigger](trigger.md). If your n8n was launched from the LetzCloud catalogue, [use the LetzCloud Trigger instead](trigger.md#if-n8n-was-launched-from-the-letzcloud-catalogue).
 - Import a ready-made workflow from the [examples](examples.md).
 - Read how amounts, retries, and long lists work in [Concepts](concepts.md).

@@ -328,10 +328,6 @@
 		{
 			"type": "commission.cancelled",
 			"description": "A reseller partner's commission was cancelled."
-		},
-		{
-			"type": "commission.recalculated",
-			"description": "A reseller partner's commission was calculated again."
 		}
 	]
 }

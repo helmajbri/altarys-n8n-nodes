@@ -8,7 +8,7 @@ It's for cloud providers' staff and customers of a cloud provider who build work
 
 The same nodes work with two kinds of key, and LetzCloud decides what each one may do. The nodes don't hide operations: an operation a key may not use stops with a message that says which key it needs.
 
-- A **provider key** belongs to the organization of a cloud provider. It can use every operation its permissions allow.
+- A **provider key** belongs to the organization of a cloud provider. It can use every operation its permissions allow. In the trigger, it receives the events of the whole organization, including the invoices of all its customers.
 - A **customer key** belongs to one customer of a cloud provider. It can list, read, start, stop, reboot, and delete that customer's instances, read the customer's invoices, usage, and wallet, and receive the customer's events in the trigger.
 
 **Get many invoices**, **Get usage**, and **Get wallet** read what belongs to the customer of the key, so they need a customer key. A provider key gets the message `Only a customer key can use this operation`. A customer key reaches only the operations its cloud provider offers to customer keys: see [Customer keys](credentials.md#customer-keys).

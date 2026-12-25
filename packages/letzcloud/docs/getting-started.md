@@ -53,5 +53,5 @@ If the node shows a message instead, look it up in [Troubleshooting](troubleshoo
 ## Next steps
 
 - Start an instance and wait until it runs: see [Wait for a long-running change](concepts.md#wait-for-a-long-running-change).
-- Start a workflow when an instance changes with the [LetzCloud Trigger](trigger.md).
+- Start a workflow when an instance changes, or when an invoice is issued, with the [LetzCloud Trigger](trigger.md).
 - Import a ready-made workflow from the [examples](examples.md).

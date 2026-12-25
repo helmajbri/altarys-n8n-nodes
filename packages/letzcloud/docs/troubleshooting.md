@@ -328,6 +328,20 @@ These messages come from **Wait for instance state** and **Wait until kubernetes
 
 ## Trigger messages
 
+### The trigger never fires
+
+The workflow shows no message and no execution, although the event happened.
+
+**Cause:** the workflow isn't active, or LetzCloud can't reach your n8n instance.
+
+**Fix:** check these points in order:
+
+1. The workflow is published, so it's active. The trigger receives events only while it is, or while you test it with **Listen for test event**.
+2. **Subscribe As** and **Event Names or IDs** cover the event you expect.
+3. If n8n was launched from the LetzCloud catalogue, the cloud provider had declared the address the platform sends events from, under **Settings** > **Application launches** in the console, before that instance was launched. The setting applies only to instances launched afterwards: declare the address, then launch a new instance. Customers ask their cloud provider.
+4. If you installed n8n yourself, LetzCloud can reach its **Production URL**. See [What your n8n instance needs](trigger.md#what-your-n8n-instance-needs).
+5. n8n's log has no dropped delivery. See [A delivery was dropped](#a-delivery-was-dropped).
+
 ### n8n's webhook URL isn't HTTPS
 
 `LetzCloud only delivers to 'https://' webhook URLs`

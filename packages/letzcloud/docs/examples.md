@@ -42,7 +42,7 @@ File: [`instance-error-alert.json`](../examples/instance-error-alert.json)
 LetzCloud sends an event each time an instance changes. The workflow checks each event and emails your team when the instance is in the `Error` state.
 
 - **Starts with:** the **LetzCloud Trigger** on `instance.updated`, with **Subscribe As** set to **Provider**.
-- **Needs:** a provider key with `infrastructure:admin`, and an SMTP credential. Your n8n instance must be reachable over HTTPS, as described in [LetzCloud Trigger](trigger.md#what-your-n8n-instance-needs).
+- **Needs:** a provider key with `infrastructure:admin`, and an SMTP credential. LetzCloud must be able to reach your n8n instance over HTTPS. An instance launched from the LetzCloud catalogue also needs the sender address declared before its launch. Both are described in [LetzCloud Trigger](trigger.md#what-your-n8n-instance-needs).
 - **When something fails:** if the email can't be sent, **Stop and Error** fails the execution.
 
 ## Related pages

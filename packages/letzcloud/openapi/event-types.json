@@ -12,6 +12,14 @@
 		{
 			"type": "instance.deleted",
 			"description": "An instance was deleted."
+		},
+		{
+			"type": "invoice.finalized",
+			"description": "An invoice of any of the provider's customers was issued (finalized) in LetzBill."
+		},
+		{
+			"type": "invoice.payment_failed",
+			"description": "A payment attempt on an invoice of any of the provider's customers was refused."
 		}
 	],
 	"customer": [

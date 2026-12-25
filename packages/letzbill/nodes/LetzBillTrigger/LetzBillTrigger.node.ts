@@ -80,6 +80,13 @@ export class LetzBillTrigger implements INodeType {
 		],
 		properties: [
 			{
+				displayName:
+					"LetzBill must be able to reach this n8n at the trigger's webhook URL. It can't reach an n8n launched from the LetzCloud catalogue: use the LetzCloud Trigger there.",
+				name: 'reachabilityNotice',
+				type: 'notice',
+				default: '',
+			},
+			{
 				displayName: 'Event Names or IDs',
 				name: 'events',
 				type: 'multiOptions',

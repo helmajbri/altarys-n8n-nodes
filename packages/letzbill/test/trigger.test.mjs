@@ -304,3 +304,9 @@ test('the trigger follows the trigger-node rules', () => {
 	assert.equal(tolerance.default, DEFAULT_TOLERANCE_SECONDS);
 	assert.equal(tolerance.typeOptions.maxValue, MAX_TOLERANCE_SECONDS);
 });
+
+test('the node says that LetzBill must reach n8n, and names the trigger for a catalogue launch', () => {
+	const notice = trigger.description.properties.find((p) => p.type === 'notice');
+	assert.match(notice?.displayName ?? '', /LetzBill must be able to reach this n8n/);
+	assert.match(notice.displayName, /launched from the LetzCloud catalogue: use the LetzCloud Trigger/);
+});

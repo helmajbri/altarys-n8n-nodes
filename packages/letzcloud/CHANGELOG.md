@@ -2,6 +2,21 @@
 
 All notable changes to `@altarys/n8n-nodes-letzcloud` are listed here. Each release lists what was added, changed, and fixed, and what it means for compatibility.
 
+## Unreleased
+
+### Added
+
+- Documentation: `invoice.finalized` and `invoice.payment_failed` are now in the list of [events for a provider key](docs/trigger.md#events-for-a-provider-key). A provider receives them for all its customers.
+- Documentation: what an n8n instance launched from the LetzCloud catalogue needs to receive events, and what to check when [the trigger never fires](docs/troubleshooting.md#the-trigger-never-fires).
+
+### Changed
+
+- In the **LetzCloud Trigger**, the description of **Subscribe As** > **Provider** says that it includes the invoices of all the provider's customers.
+
+### Compatibility
+
+- The node works as in 0.2.0: it already loaded the event list from your account. The invoice events appear for a provider key when your LetzCloud offers them.
+
 ## 0.2.0 (2026-12-02)
 
 ### Added

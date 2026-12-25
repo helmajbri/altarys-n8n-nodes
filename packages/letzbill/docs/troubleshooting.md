@@ -202,6 +202,20 @@ With the LetzBill credential, n8n's **HTTP Request** node sends its requests wit
 
 ## Trigger messages
 
+### The trigger never fires
+
+The workflow shows no message and no execution, although the event happened.
+
+**Cause:** the workflow isn't active, or LetzBill can't reach your n8n instance. Publishing the workflow doesn't check that LetzBill can reach it.
+
+**Fix:** check these points in order:
+
+1. The workflow is published, so it's active. The trigger receives events only while it is, or while you test it with **Listen for test event**.
+2. **Event Names or IDs** holds the event you expect.
+3. n8n wasn't launched from the LetzCloud catalogue. LetzBill can't reach such an instance: use the LetzCloud Trigger there, as described in [If n8n was launched from the LetzCloud catalogue](trigger.md#if-n8n-was-launched-from-the-letzcloud-catalogue). It receives events only if the cloud provider declared the address the platform sends events from, under **Settings** > **Application launches** in the console, before the instance was launched.
+4. LetzBill can reach the **Production URL** of the trigger. See [What your n8n instance needs](trigger.md#what-your-n8n-instance-needs).
+5. n8n's log has no dropped delivery. See [A delivery was dropped](#a-delivery-was-dropped).
+
 ### The webhook was registered without a secret
 
 `LetzBill registered the webhook without returning its signing secret`
