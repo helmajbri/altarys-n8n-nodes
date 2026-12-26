@@ -8,7 +8,7 @@ This page is for cloud providers' staff and for customers of a cloud provider. I
 
 1. Add the **LetzCloud Trigger** node to a new workflow and select your **LetzCloud API** credential.
 2. In **Subscribe As**, choose whose events you want:
-   - **Provider**: events of the whole provider organization. Needs a provider key with the `infrastructure:admin` permission.
+   - **Provider**: events of the whole provider organization, including the invoices of all its customers. Needs a provider key with the `infrastructure:admin` permission.
    - **Customer**: events of the customer the key belongs to, including its invoices and usage alerts. Needs a customer key with `monitoring:read` and `monitoring:write`. See [Customer keys](credentials.md#customer-keys).
 3. In **Event Names or IDs**, choose one or more events. n8n loads the list your key may choose from LetzCloud.
 4. Add the nodes that should run for each event.
@@ -24,12 +24,28 @@ LetzCloud sends events only to `https://` addresses. It must be able to reach yo
 
 If your self-hosted n8n runs behind a reverse proxy, set the `N8N_WEBHOOK_URL` environment variable to the public `https://` address of n8n. The webhook URLs n8n gives LetzCloud then point at that address. `WEBHOOK_URL` is the older, deprecated name of the same variable.
 
+### If n8n was launched from the LetzCloud catalogue
+
+LetzCloud can send events to an n8n instance launched from its catalogue when both of these are true:
+
+- **The sender address was declared before the launch.** The provider sets it in the console, in **Settings** > **Application launches** > **Addresses events are sent from**. The setting applies only to instances launched after that. To receive events in an older instance, launch a new one.
+- **The key belongs to whoever launched the instance.** In an instance that a cloud provider launched for itself, use a provider key. In an instance that a customer launched, use a key of that customer.
+
+If events don't arrive, see [The trigger never fires](troubleshooting.md#the-trigger-never-fires).
+
 ## Test the trigger before you publish
 
 1. Open the **LetzCloud Trigger** node and select **Listen for test event**.
 2. n8n registers a temporary webhook endpoint in LetzCloud, at the trigger's **Test URL**, and waits up to two minutes for one event. The **Test URL** must start with `https://` too.
-3. Cause one of the events you chose, for example stop and start a test instance to send `instance.updated`.
+3. Cause one of the events you chose. For an instance event, wait one minute first, then stop a test instance to send `instance.updated`. See [When instance events are sent](#when-instance-events-are-sent).
 4. The event runs the workflow once, so you can check the output of each node. n8n then removes the temporary endpoint.
+
+## When instance events are sent
+
+LetzCloud compares your instances with their last known state about every 30 seconds, and only while a trigger listens for an instance event. So:
+
+- **The first comparison sends nothing.** It records your instances as they are. Wait about one minute after you publish the first trigger for instance events, or start a test, before you change an instance.
+- **Short changes can be missed.** A state that an instance enters and leaves between two comparisons isn't reported, for example during a quick restart.
 
 ## How deliveries are checked
 
@@ -62,6 +78,8 @@ Each delivery becomes one item: the event exactly as LetzCloud sent it, with the
 | `metadata.event_id` | The ID of the event. A retry of the same event has the same ID. |
 | `metadata.timestamp` | When LetzCloud built the event. |
 
+In `invoice.finalized` and `invoice.payment_failed`, the `invoice` object holds the LetzBill invoice ID in `id`, with `invoice_number`, `amount_cents`, `currency`, `invoice_date`, and `due_date`. It doesn't name the customer. With a provider key, read the invoice by its ID with the **LetzBill** node of the `@altarys/n8n-nodes-letzbill` package to find out whose it is.
+
 ## Trigger parameters and events
 
 The parameters of the trigger and the events each kind of key can choose. The event lists are the ones LetzCloud offered when this version of the package was released. The list in the node is always the one for your key.
@@ -74,7 +92,7 @@ The parameters of the trigger and the events each kind of key can choose. The ev
 
 | Parameter | Type | Required | Details |
 |---|---|---|---|
-| Subscribe As | Option | No | Whose events to receive; the key in the credential must belong to the same side. One of: `Customer`: Events of the customer the key belongs to, including its invoices and usage alerts. Needs a customer key with 'monitoring:read' and 'monitoring:write'. `Provider`: Events of the whole provider organization. Needs a provider key with 'infrastructure:admin'. Default: `Provider`. |
+| Subscribe As | Option | No | Whose events to receive; the key in the credential must belong to the same side. One of: `Customer`: Events of the customer the key belongs to, including its invoices and usage alerts. Needs a customer key with 'monitoring:read' and 'monitoring:write'. `Provider`: Events of the whole provider organization, including the invoices of all its customers. Needs a provider key with 'infrastructure:admin'. Default: `Provider`. |
 | Event Names or IDs | Options | Yes | Choose from the list, or specify IDs using an [expression](https://docs.n8n.io/code/expressions/). n8n loads the list from your account. |
 | Timestamp Tolerance (Seconds) | Number | No | How far the signed delivery time may be from the clock of this n8n instance before the delivery is dropped, from 1 to 900. Default: `300`. |
 
@@ -85,6 +103,8 @@ The parameters of the trigger and the events each kind of key can choose. The ev
 | `instance.created` | An instance was created. Not sent for instances that already existed when LetzCloud first read your account. |
 | `instance.updated` | An instance changed state, or one of the details LetzCloud shows for it changed. |
 | `instance.deleted` | An instance was deleted. |
+| `invoice.finalized` | An invoice of any of the provider's customers was issued (finalized) in LetzBill. |
+| `invoice.payment_failed` | A payment attempt on an invoice of any of the provider's customers was refused. |
 
 ### Events for a customer key
 

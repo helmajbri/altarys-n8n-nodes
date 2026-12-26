@@ -114,7 +114,7 @@ export class LetzCloudTrigger implements INodeType {
 						name: 'Provider',
 						value: 'provider',
 						description:
-							"Events of the whole provider organization. Needs a provider key with 'infrastructure:admin'.",
+							"Events of the whole provider organization, including the invoices of all its customers. Needs a provider key with 'infrastructure:admin'.",
 					},
 				],
 				default: 'provider',

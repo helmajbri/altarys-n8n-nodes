@@ -216,6 +216,15 @@ test('the event picker reads the catalogue of the chosen side', async () => {
 	assert.deepEqual(appliance.calls, ['GET /api/v1/webhooks/event_types', 'GET /api/v1/l3/webhooks/event_types']);
 });
 
+test('the documented event lists are what LetzCloud offers each kind of key', () => {
+	const catalogue = JSON.parse(readFileSync(join(repoRoot, 'packages/letzcloud/openapi/event-types.json'), 'utf8'));
+	const types = (side) => catalogue[side].map((e) => e.type);
+	const both = ['instance.created', 'instance.updated', 'instance.deleted', 'invoice.finalized', 'invoice.payment_failed'];
+	assert.deepEqual(types('provider').sort(), [...both].sort());
+	// A usage alert concerns one customer, so only a customer key is offered it.
+	assert.deepEqual(types('customer').sort(), [...both, 'usage_alert.triggered'].sort());
+});
+
 function webhookContext(staticData, headers, rawBody) {
 	const response = { statusCode: 200, status(code) { this.statusCode = code; return this; }, send() { return this; }, end() { return this; } };
 	return {

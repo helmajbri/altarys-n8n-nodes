@@ -4,6 +4,8 @@ Use the **LetzBill Trigger** node to start a workflow when LetzBill sends an eve
 
 This page is for cloud providers' staff. It explains how the trigger subscribes to events, what your n8n instance needs, how deliveries are checked, and which events you can choose.
 
+LetzBill must be able to reach your n8n instance. If yours was launched from the LetzCloud catalogue, use the [LetzCloud Trigger](https://github.com/helmajbri/altarys-n8n-nodes/blob/main/packages/letzcloud/docs/trigger.md) instead: see [If n8n was launched from the LetzCloud catalogue](#if-n8n-was-launched-from-the-letzcloud-catalogue).
+
 ## Set up the trigger
 
 1. Add the **LetzBill Trigger** node to a new workflow and select your **LetzBill API** credential. The key needs the **Read**, **Write**, and **Delete** modes for webhooks. See [Credentials](credentials.md).
@@ -20,6 +22,15 @@ When you unpublish the workflow, the trigger removes the endpoint, and LetzBill 
 LetzBill must be able to reach your n8n instance at the workflow's production webhook URL. n8n shows it under **Production URL** in the trigger's **Webhook URLs**.
 
 If your self-hosted n8n runs behind a reverse proxy, set the `N8N_WEBHOOK_URL` environment variable to the public address of n8n. The webhook URLs n8n gives LetzBill then point at that address. `WEBHOOK_URL` is the older, deprecated name of the same variable.
+
+### If n8n was launched from the LetzCloud catalogue
+
+LetzBill can't reach an n8n instance launched from the LetzCloud catalogue, so the **LetzBill Trigger** never fires there, even though you can publish the workflow. Use the **LetzCloud Trigger** of the `@altarys/n8n-nodes-letzcloud` package instead:
+
+1. Set **Subscribe As** to **Provider**, with a provider key.
+2. Choose `invoice.finalized`, `invoice.payment_failed`, or both. They cover the invoices of all your customers.
+
+The LetzCloud Trigger doesn't offer the other events on this page. Its own page says what the instance needs to receive events: see [LetzCloud Trigger](https://github.com/helmajbri/altarys-n8n-nodes/blob/main/packages/letzcloud/docs/trigger.md).
 
 ## Test the trigger before you publish
 
@@ -162,7 +173,6 @@ The parameters of the trigger and the events you can choose. The event list is t
 | `settlement.cancelled` | A settlement of amounts owed to a reseller partner was cancelled. |
 | `settlement.paid` | A settlement of amounts owed to a reseller partner was paid. |
 | `commission.cancelled` | A reseller partner's commission was cancelled. |
-| `commission.recalculated` | A reseller partner's commission was calculated again. |
 
 <!-- vale on -->
 <!-- END GENERATED: trigger reference -->

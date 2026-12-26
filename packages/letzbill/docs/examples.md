@@ -14,6 +14,8 @@ The examples contain no credentials, IDs, or addresses of your own. n8n asks you
 
 Each example needs the `@altarys/n8n-nodes-letzbill` package, version 0.1.0 or later. See [Installation](../README.md#installation). The examples are built for n8n 2.47.7 and haven't been run on a live n8n instance yet.
 
+Two examples start with the **LetzBill Trigger**, so LetzBill must be able to reach your n8n instance. If n8n was launched from the LetzCloud catalogue, replace that node with the **LetzCloud Trigger**, as described in [If n8n was launched from the LetzCloud catalogue](trigger.md#if-n8n-was-launched-from-the-letzcloud-catalogue). Name the new node `LetzBill Trigger`, because the other nodes read the event from the node of that name.
+
 ## Notify the billing team when an invoice payment fails
 
 File: [`notify-failed-invoice-payment.json`](../examples/notify-failed-invoice-payment.json)
@@ -42,7 +44,7 @@ File: [`email-finalized-invoice-pdf.json`](../examples/email-finalized-invoice-p
 When LetzBill finalizes an invoice, the workflow downloads its PDF and emails it to your accounting mailbox.
 
 - **Starts with:** the **LetzBill Trigger** on `invoice.finalized`.
-- **Needs:** a LetzBill API key with **Read**, **Write**, and **Delete** for webhooks and **Read** for invoices, and an SMTP credential.
+- **Needs:** a LetzBill API key with **Read**, **Write**, and **Delete** for webhooks and **Read** for invoices, and an SMTP credential. Your n8n instance must be reachable from LetzBill, as described in [LetzBill Trigger](trigger.md#what-your-n8n-instance-needs).
 - **When something fails:** the download retries three times. If it still fails, the second email names the invoice, so someone can send it by hand.
 
 ## Related pages
