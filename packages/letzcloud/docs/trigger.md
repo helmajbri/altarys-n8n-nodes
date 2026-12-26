@@ -28,7 +28,7 @@ If your self-hosted n8n runs behind a reverse proxy, set the `N8N_WEBHOOK_URL` e
 
 LetzCloud can send events to an n8n instance launched from its catalogue when both of these are true:
 
-- **The sender address was declared before the launch.** The provider declares the address the platform sends events from in the console, under **Settings** > **Application launches**. The setting applies only to instances launched after that. To receive events in an older instance, launch a new one.
+- **The sender address was declared before the launch.** The provider sets it in the console, in **Settings** > **Application launches** > **Addresses events are sent from**. The setting applies only to instances launched after that. To receive events in an older instance, launch a new one.
 - **The key belongs to whoever launched the instance.** In an instance that a cloud provider launched for itself, use a provider key. In an instance that a customer launched, use a key of that customer.
 
 If events don't arrive, see [The trigger never fires](troubleshooting.md#the-trigger-never-fires).
@@ -37,8 +37,15 @@ If events don't arrive, see [The trigger never fires](troubleshooting.md#the-tri
 
 1. Open the **LetzCloud Trigger** node and select **Listen for test event**.
 2. n8n registers a temporary webhook endpoint in LetzCloud, at the trigger's **Test URL**, and waits up to two minutes for one event. The **Test URL** must start with `https://` too.
-3. Cause one of the events you chose, for example stop and start a test instance to send `instance.updated`.
+3. Cause one of the events you chose. For an instance event, wait one minute first, then stop a test instance to send `instance.updated`. See [When instance events are sent](#when-instance-events-are-sent).
 4. The event runs the workflow once, so you can check the output of each node. n8n then removes the temporary endpoint.
+
+## When instance events are sent
+
+LetzCloud compares your instances with their last known state about every 30 seconds, and only while a trigger listens for an instance event. So:
+
+- **The first comparison sends nothing.** It records your instances as they are. Wait about one minute after you publish the first trigger for instance events, or start a test, before you change an instance.
+- **Short changes can be missed.** A state that an instance enters and leaves between two comparisons isn't reported, for example during a quick restart.
 
 ## How deliveries are checked
 

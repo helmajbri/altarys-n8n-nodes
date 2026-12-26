@@ -338,9 +338,10 @@ The workflow shows no message and no execution, although the event happened.
 
 1. The workflow is published, so it's active. The trigger receives events only while it's published, or while you test it with **Listen for test event**.
 2. **Subscribe As** and **Event Names or IDs** cover the event you expect.
-3. If n8n was launched from the LetzCloud catalogue, the provider had declared the address the platform sends events from, under **Settings** > **Application launches** in the console, before that instance was launched. The setting applies only to instances launched after that: declare the address, then launch a new instance. Customers ask their cloud provider.
+3. If n8n was launched from the LetzCloud catalogue, the provider had set **Addresses events are sent from** under **Settings** > **Application launches** in the console before that instance was launched. The setting applies only to instances launched after that: set the address, then launch a new instance. Customers ask their cloud provider.
 4. If you installed n8n yourself, LetzCloud can reach its **Production URL**. See [What your n8n instance needs](trigger.md#what-your-n8n-instance-needs).
-5. n8n's log has no dropped delivery. See [A delivery was dropped](#a-delivery-was-dropped).
+5. For an instance event, the change happened at least one minute after you published the trigger, and lasted longer than about 30 seconds. See [When instance events are sent](trigger.md#when-instance-events-are-sent).
+6. n8n's log has no dropped delivery. See [A delivery was dropped](#a-delivery-was-dropped).
 
 ### n8n's webhook URL isn't HTTPS
 
