@@ -2,7 +2,7 @@
 
 All notable changes to `@altarys/n8n-nodes-letzcloud` are listed here. Each release lists what was added, changed, and fixed, and what it means for compatibility.
 
-## Unreleased
+## 0.2.1 (2026-12-27)
 
 ### Added
 
